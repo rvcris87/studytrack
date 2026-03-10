@@ -223,6 +223,10 @@ body.theme-light .painel{
     color: var(--muted);
 }
 
+.painel-subheader{
+    margin-bottom: 16px;
+}
+
 .grafico-box{
     background: rgba(255,255,255,0.03);
     border: 1px solid var(--border);
@@ -503,9 +507,9 @@ textarea{
 }
 
 .flashcard-inner{
-    perspective: 1000px;
-    min-height: 220px;
-    position: relative;
+    min-height: 240px;
+    display: grid;
+    gap: 12px;
 }
 
 .flashcard-front,
@@ -514,7 +518,6 @@ textarea{
     border: 1px solid var(--border);
     border-radius: 20px;
     padding: 20px;
-    min-height: 220px;
     box-shadow: var(--shadow);
 }
 
@@ -522,10 +525,11 @@ textarea{
     display: grid;
     gap: 12px;
     align-content: space-between;
+    min-height: 150px;
 }
 
 .flashcard-back{
-    color: var(--text-color);
+    min-height: 90px;
 }
 
 .flashcard-label{
@@ -533,6 +537,16 @@ textarea{
     font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 1px;
+}
+
+.flashcard-statuses{
+    display: grid;
+    gap: 8px;
+}
+
+.flashcard-next{
+    font-size: 12px;
+    color: var(--muted);
 }
 
 .revisao-box{

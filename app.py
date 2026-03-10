@@ -16,6 +16,12 @@ def conectar():
     return conn
 
 
+def coluna_existe(cur, tabela, coluna):
+    cur.execute(f"PRAGMA table_info({tabela})")
+    colunas = [linha[1] for linha in cur.fetchall()]
+    return coluna in colunas
+
+
 def criar_banco():
     conn = conectar()
     cur = conn.cursor()
@@ -28,6 +34,9 @@ def criar_banco():
         senha TEXT NOT NULL
     )
     """)
+
+    if not coluna_existe(cur, "usuarios", "perfil_estudo"):
+        cur.execute("ALTER TABLE usuarios ADD COLUMN perfil_estudo TEXT DEFAULT 'Personalizado'")
 
     cur.execute("""
     CREATE TABLE IF NOT EXISTS planejamentos (
@@ -98,9 +107,13 @@ def criar_banco():
         verso TEXT NOT NULL,
         materia TEXT,
         status TEXT DEFAULT 'novo',
+        proxima_revisao TEXT,
         FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
     )
     """)
+
+    if not coluna_existe(cur, "flashcards", "proxima_revisao"):
+        cur.execute("ALTER TABLE flashcards ADD COLUMN proxima_revisao TEXT")
 
     cur.execute("""
     CREATE TABLE IF NOT EXISTS estudos (
@@ -162,6 +175,25 @@ def calcular_streak(usuario_id):
     return streak
 
 
+def data_hoje_str():
+    return datetime.today().strftime("%Y-%m-%d")
+
+
+def calcular_proxima_revisao(status_atual):
+    hoje = datetime.today().date()
+
+    if status_atual == "novo":
+        return hoje.strftime("%Y-%m-%d"), "revisando"
+
+    if status_atual == "revisando":
+        return (hoje + timedelta(days=2)).strftime("%Y-%m-%d"), "aprender_hoje"
+
+    if status_atual == "aprender_hoje":
+        return (hoje + timedelta(days=7)).strftime("%Y-%m-%d"), "aprendido"
+
+    return hoje.strftime("%Y-%m-%d"), "novo"
+
+
 @app.route("/")
 def index():
     if not usuario_logado():
@@ -177,6 +209,9 @@ def index():
 
     conn = conectar()
     cur = conn.cursor()
+
+    cur.execute("SELECT * FROM usuarios WHERE id = ?", (usuario_id,))
+    usuario = cur.fetchone()
 
     cur.execute("SELECT * FROM planejamentos WHERE usuario_id = ? ORDER BY prazo ASC", (usuario_id,))
     planejamentos = cur.fetchall()
@@ -197,6 +232,8 @@ def index():
     flashcards = cur.fetchall()
 
     conn.close()
+
+    hoje_str = data_hoje_str()
 
     def aplicar_filtro(lista, campos_texto, usa_prioridade=False):
         resultado = []
@@ -223,6 +260,11 @@ def index():
     metas_diarias_filtradas = aplicar_filtro(metas_diarias, ["titulo", "materia"])
     metas_semanais_filtradas = aplicar_filtro(metas_semanais, ["titulo", "materia"])
     flashcards_filtrados = aplicar_filtro(flashcards, ["frente", "verso", "materia"])
+
+    flashcards_revisar_hoje = [
+        f for f in flashcards
+        if (f["proxima_revisao"] == hoje_str or f["status"] in ["novo", "aprender_hoje"])
+    ]
 
     progresso = {
         "planejamento": sum(1 for p in planejamentos if p["status"] == "concluido"),
@@ -275,12 +317,14 @@ def index():
     return render_template(
         "index.html",
         nome_usuario=session["usuario_nome"],
+        perfil_estudo=usuario["perfil_estudo"] if usuario and usuario["perfil_estudo"] else "Personalizado",
         planejamentos=planejamentos_filtrados,
         conteudos=conteudos_filtrados,
         questoes=questoes_filtradas,
         metas_diarias=metas_diarias_filtradas,
         metas_semanais=metas_semanais_filtradas,
         flashcards=flashcards_filtrados,
+        flashcards_revisar_hoje=flashcards_revisar_hoje,
         total_planejamentos=len(planejamentos),
         total_conteudos=len(conteudos),
         total_questoes=len(questoes),
@@ -297,7 +341,8 @@ def index():
         estatisticas_materia=estatisticas_materia,
         hoje_lista=hoje_lista,
         semana=semana,
-        streak=streak
+        streak=streak,
+        hoje_str=hoje_str
     )
 
 
@@ -332,14 +377,16 @@ def cadastro():
     nome = request.form["nome"].strip()
     email = request.form["email"].strip()
     senha = request.form["senha"].strip()
+    perfil_estudo = request.form["perfil_estudo"].strip()
+
     senha_hash = generate_password_hash(senha)
 
     try:
         conn = conectar()
         cur = conn.cursor()
         cur.execute(
-            "INSERT INTO usuarios (nome, email, senha) VALUES (?, ?, ?)",
-            (nome, email, senha_hash)
+            "INSERT INTO usuarios (nome, email, senha, perfil_estudo) VALUES (?, ?, ?, ?)",
+            (nome, email, senha_hash, perfil_estudo)
         )
         conn.commit()
         conn.close()
@@ -741,12 +788,14 @@ def add_flashcard():
     if not usuario_logado():
         return redirect(url_for("login"))
 
+    hoje = datetime.today().strftime("%Y-%m-%d")
+
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
         """
-        INSERT INTO flashcards (usuario_id, frente, verso, materia, status)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO flashcards (usuario_id, frente, verso, materia, status, proxima_revisao)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
             session["usuario_id"],
@@ -754,6 +803,7 @@ def add_flashcard():
             request.form["verso"],
             request.form["materia"],
             "novo",
+            hoje
         )
     )
     conn.commit()
@@ -772,16 +822,10 @@ def toggle_flashcard(item_id):
     item = cur.fetchone()
 
     if item:
-        if item["status"] == "novo":
-            novo_status = "revisando"
-        elif item["status"] == "revisando":
-            novo_status = "aprendido"
-        else:
-            novo_status = "novo"
-
+        proxima_data, novo_status = calcular_proxima_revisao(item["status"])
         cur.execute(
-            "UPDATE flashcards SET status = ? WHERE id = ? AND usuario_id = ?",
-            (novo_status, item_id, session["usuario_id"])
+            "UPDATE flashcards SET status = ?, proxima_revisao = ? WHERE id = ? AND usuario_id = ?",
+            (novo_status, proxima_data, item_id, session["usuario_id"])
         )
         conn.commit()
 

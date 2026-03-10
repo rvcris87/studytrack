@@ -24,14 +24,15 @@
     <header class="hero">
         <div class="hero-copy">
             <p class="mini-tag">PAINEL UNIVERSAL DE ESTUDOS</p>
-            <h1>Organize sua rotina de estudos com um visual mais profissional</h1>
+            <h1>Estudo organizado com mais consistência e revisão inteligente</h1>
             <p class="hero-sub">
-                Planejamento, conteúdos, questões, flashcards, metas e revisão em um só lugar.
+                Perfil: {{ perfil_estudo }} • Planejamento, conteúdos, questões, metas e flashcards com revisão espaçada.
             </p>
 
             <div class="hero-badges">
                 <span class="hero-badge">Olá, {{ nome_usuario }}</span>
                 <span class="hero-badge">🔥 {{ streak }} dias de sequência</span>
+                <span class="hero-badge">🧠 {{ flashcards_revisar_hoje|length }} flashcards para hoje</span>
             </div>
         </div>
     </header>
@@ -64,7 +65,7 @@
             <div>
                 <div class="painel-header">
                     <h2>Dashboard</h2>
-                    <p>Resumo geral do seu progresso.</p>
+                    <p>Resumo do seu progresso.</p>
                 </div>
                 <div class="grafico-box">
                     <canvas id="graficoStatus"></canvas>
@@ -74,7 +75,7 @@
             <div>
                 <div class="painel-header">
                     <h2>Estatísticas por matéria</h2>
-                    <p>Onde seu estudo está concentrado.</p>
+                    <p>Distribuição do seu estudo.</p>
                 </div>
 
                 <div class="stats-lista">
@@ -165,6 +166,7 @@
                     <option value="resolvido" {% if filtro == "resolvido" %}selected{% endif %}>Resolvidos</option>
                     <option value="novo" {% if filtro == "novo" %}selected{% endif %}>Flashcards novos</option>
                     <option value="revisando" {% if filtro == "revisando" %}selected{% endif %}>Flashcards revisando</option>
+                    <option value="aprender_hoje" {% if filtro == "aprender_hoje" %}selected{% endif %}>Flashcards hoje</option>
                 </select>
 
                 <select name="prioridade">
@@ -463,7 +465,7 @@
             <div class="painel">
                 <div class="painel-header">
                     <h2>Flashcards</h2>
-                    <p>Crie cards rápidos para revisão.</p>
+                    <p>Crie cards e acompanhe a revisão espaçada.</p>
                 </div>
 
                 <form action="/add/flashcard" method="POST" class="form-modern">
@@ -473,6 +475,10 @@
                     <button type="submit">Adicionar</button>
                 </form>
 
+                <div class="painel-subheader">
+                    <span class="hero-badge">Para revisar hoje: {{ flashcards_revisar_hoje|length }}</span>
+                </div>
+
                 <div class="flashcards-grid">
                     {% for item in flashcards %}
                     <article class="flashcard-card">
@@ -480,7 +486,12 @@
                             <div class="flashcard-front">
                                 <span class="flashcard-label">{{ item["materia"] if item["materia"] else "Sem matéria" }}</span>
                                 <h3>{{ item["frente"] }}</h3>
-                                <span class="badge">{{ item["status"] }}</span>
+                                <div class="flashcard-statuses">
+                                    <span class="badge">{{ item["status"] }}</span>
+                                    <span class="flashcard-next">
+                                        Próxima: {{ item["proxima_revisao"] if item["proxima_revisao"] else "Hoje" }}
+                                    </span>
+                                </div>
                             </div>
                             <div class="flashcard-back">
                                 <p>{{ item["verso"] }}</p>
@@ -493,7 +504,9 @@
                                     {% if item["status"] == "novo" %}
                                         Revisar
                                     {% elif item["status"] == "revisando" %}
-                                        Aprendido
+                                        Avançar
+                                    {% elif item["status"] == "aprender_hoje" %}
+                                        Marcar aprendido
                                     {% else %}
                                         Reiniciar
                                     {% endif %}
@@ -550,7 +563,7 @@
                 <div>
                     <div class="painel-header">
                         <h2>Revisão de flashcards</h2>
-                        <p>Sorteie um flashcard.</p>
+                        <p>Sorteie um card.</p>
                     </div>
 
                     <div class="revisao-box">
@@ -570,7 +583,7 @@
                     </div>
 
                     <div id="dados-flash-revisao" style="display:none;">
-                        {% for item in flashcards %}
+                        {% for item in flashcards_revisar_hoje %}
                         <div class="dado-flash"
                              data-frente="{{ item['frente'] }}"
                              data-verso="{{ item['verso'] }}"
@@ -621,7 +634,7 @@
             const itens = document.querySelectorAll('.dado-flash');
 
             if (itens.length === 0) {
-                alert("Você ainda não tem flashcards.");
+                alert("Você não tem flashcards para revisar hoje.");
                 return;
             }
 
