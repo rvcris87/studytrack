@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, redirect, session, url_for
 import sqlite3
 import os
+from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
@@ -78,6 +79,39 @@ def criar_banco():
     )
     """)
 
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS metas_semanais (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        usuario_id INTEGER NOT NULL,
+        titulo TEXT NOT NULL,
+        materia TEXT,
+        status TEXT DEFAULT 'pendente',
+        FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+    )
+    """)
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS flashcards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        usuario_id INTEGER NOT NULL,
+        frente TEXT NOT NULL,
+        verso TEXT NOT NULL,
+        materia TEXT,
+        status TEXT DEFAULT 'novo',
+        FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+    )
+    """)
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS estudos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        usuario_id INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        UNIQUE(usuario_id, data),
+        FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+    )
+    """)
+
     conn.commit()
     conn.close()
 
@@ -89,16 +123,58 @@ def usuario_logado():
     return "usuario_id" in session
 
 
+def registrar_estudo(usuario_id):
+    hoje = datetime.today().strftime("%Y-%m-%d")
+    conn = conectar()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT OR IGNORE INTO estudos (usuario_id, data) VALUES (?, ?)",
+        (usuario_id, hoje)
+    )
+    conn.commit()
+    conn.close()
+
+
+def calcular_streak(usuario_id):
+    conn = conectar()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT data FROM estudos WHERE usuario_id = ? ORDER BY data DESC",
+        (usuario_id,)
+    )
+    linhas = cur.fetchall()
+    conn.close()
+
+    if not linhas:
+        return 0
+
+    datas = [datetime.strptime(linha["data"], "%Y-%m-%d").date() for linha in linhas]
+    datas_set = set(datas)
+
+    hoje = datetime.today().date()
+    streak = 0
+    dia = hoje
+
+    while dia in datas_set:
+        streak += 1
+        dia -= timedelta(days=1)
+
+    return streak
+
+
 @app.route("/")
 def index():
     if not usuario_logado():
         return redirect(url_for("login"))
 
+    usuario_id = session["usuario_id"]
+    registrar_estudo(usuario_id)
+
     busca = request.args.get("busca", "").strip().lower()
     filtro = request.args.get("filtro", "todos")
     materia_filtro = request.args.get("materia", "todas")
+    prioridade_filtro = request.args.get("prioridade", "todas")
 
-    usuario_id = session["usuario_id"]
     conn = conectar()
     cur = conn.cursor()
 
@@ -112,34 +188,49 @@ def index():
     questoes = cur.fetchall()
 
     cur.execute("SELECT * FROM metas_diarias WHERE usuario_id = ?", (usuario_id,))
-    metas = cur.fetchall()
+    metas_diarias = cur.fetchall()
+
+    cur.execute("SELECT * FROM metas_semanais WHERE usuario_id = ?", (usuario_id,))
+    metas_semanais = cur.fetchall()
+
+    cur.execute("SELECT * FROM flashcards WHERE usuario_id = ?", (usuario_id,))
+    flashcards = cur.fetchall()
 
     conn.close()
 
-    def aplicar_filtro(lista, campos):
+    def aplicar_filtro(lista, campos_texto, usa_prioridade=False):
         resultado = []
-
         for item in lista:
-            texto = " ".join(str(item[campo] or "") for campo in campos if campo in item.keys()).lower()
+            texto = " ".join(str(item[campo] or "") for campo in campos_texto if campo in item.keys()).lower()
             passou_busca = busca in texto if busca else True
             passou_status = filtro == "todos" or item["status"] == filtro
             passou_materia = materia_filtro == "todas" or (item["materia"] or "") == materia_filtro
+            passou_prioridade = True
 
-            if passou_busca and passou_status and passou_materia:
+            if usa_prioridade:
+                passou_prioridade = prioridade_filtro == "todas" or item["prioridade"] == prioridade_filtro
+
+            if passou_busca and passou_status and passou_materia and passou_prioridade:
                 resultado.append(item)
 
         return resultado
 
-    planejamentos_filtrados = aplicar_filtro(planejamentos, ["titulo", "materia", "prazo", "prioridade"])
+    planejamentos_filtrados = aplicar_filtro(
+        planejamentos, ["titulo", "materia", "prazo", "prioridade"], usa_prioridade=True
+    )
     conteudos_filtrados = aplicar_filtro(conteudos, ["titulo", "materia", "descricao"])
     questoes_filtradas = aplicar_filtro(questoes, ["pergunta", "resposta", "materia", "tema", "nivel"])
-    metas_filtradas = aplicar_filtro(metas, ["titulo", "materia"])
+    metas_diarias_filtradas = aplicar_filtro(metas_diarias, ["titulo", "materia"])
+    metas_semanais_filtradas = aplicar_filtro(metas_semanais, ["titulo", "materia"])
+    flashcards_filtrados = aplicar_filtro(flashcards, ["frente", "verso", "materia"])
 
     progresso = {
         "planejamento": sum(1 for p in planejamentos if p["status"] == "concluido"),
         "conteudos": sum(1 for c in conteudos if c["status"] == "aprendido"),
         "questoes": sum(1 for q in questoes if q["status"] == "resolvido"),
-        "metas": sum(1 for m in metas if m["status"] == "concluido"),
+        "metas_diarias": sum(1 for m in metas_diarias if m["status"] == "concluido"),
+        "metas_semanais": sum(1 for m in metas_semanais if m["status"] == "concluido"),
+        "flashcards": sum(1 for f in flashcards if f["status"] == "aprendido"),
     }
 
     resumo_status = {
@@ -153,17 +244,33 @@ def index():
 
     materias = sorted({
         item["materia"]
-        for item in list(planejamentos) + list(conteudos) + list(questoes) + list(metas)
+        for item in list(planejamentos) + list(conteudos) + list(questoes) + list(metas_diarias) + list(metas_semanais) + list(flashcards)
         if item["materia"]
     })
 
     estatisticas_materia = {}
-    for grupo in [planejamentos, conteudos, questoes, metas]:
+    for grupo in [planejamentos, conteudos, questoes, metas_diarias, metas_semanais, flashcards]:
         for item in grupo:
             materia = item["materia"] if item["materia"] else "Sem matéria"
             estatisticas_materia[materia] = estatisticas_materia.get(materia, 0) + 1
 
-    hoje = [p for p in planejamentos if p["status"] == "pendente"][:5]
+    hoje_lista = [p for p in planejamentos if p["status"] == "pendente"][:5]
+
+    semana = []
+    hoje = datetime.today().date()
+    for i in range(7):
+        dia = hoje + timedelta(days=i)
+        itens_dia = [
+            p for p in planejamentos
+            if p["prazo"] == dia.strftime("%Y-%m-%d")
+        ]
+        semana.append({
+            "data": dia.strftime("%Y-%m-%d"),
+            "rotulo": dia.strftime("%d/%m"),
+            "itens": itens_dia
+        })
+
+    streak = calcular_streak(usuario_id)
 
     return render_template(
         "index.html",
@@ -171,19 +278,26 @@ def index():
         planejamentos=planejamentos_filtrados,
         conteudos=conteudos_filtrados,
         questoes=questoes_filtradas,
-        metas=metas_filtradas,
+        metas_diarias=metas_diarias_filtradas,
+        metas_semanais=metas_semanais_filtradas,
+        flashcards=flashcards_filtrados,
         total_planejamentos=len(planejamentos),
         total_conteudos=len(conteudos),
         total_questoes=len(questoes),
-        total_metas=len(metas),
+        total_metas_diarias=len(metas_diarias),
+        total_metas_semanais=len(metas_semanais),
+        total_flashcards=len(flashcards),
         progresso=progresso,
         resumo_status=resumo_status,
         busca=busca,
         filtro=filtro,
         materia_filtro=materia_filtro,
+        prioridade_filtro=prioridade_filtro,
         materias=materias,
         estatisticas_materia=estatisticas_materia,
-        hoje=hoje
+        hoje_lista=hoje_lista,
+        semana=semana,
+        streak=streak
     )
 
 
@@ -218,7 +332,6 @@ def cadastro():
     nome = request.form["nome"].strip()
     email = request.form["email"].strip()
     senha = request.form["senha"].strip()
-
     senha_hash = generate_password_hash(senha)
 
     try:
@@ -241,6 +354,7 @@ def logout():
     return redirect(url_for("login"))
 
 
+# PLANEJAMENTO
 @app.route("/add/planejamento", methods=["POST"])
 def add_planejamento():
     if not usuario_logado():
@@ -274,10 +388,7 @@ def toggle_planejamento(item_id):
 
     conn = conectar()
     cur = conn.cursor()
-    cur.execute(
-        "SELECT status FROM planejamentos WHERE id = ? AND usuario_id = ?",
-        (item_id, session["usuario_id"])
-    )
+    cur.execute("SELECT status FROM planejamentos WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
 
     if item:
@@ -326,15 +437,13 @@ def delete_planejamento(item_id):
 
     conn = conectar()
     cur = conn.cursor()
-    cur.execute(
-        "DELETE FROM planejamentos WHERE id = ? AND usuario_id = ?",
-        (item_id, session["usuario_id"])
-    )
+    cur.execute("DELETE FROM planejamentos WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     conn.commit()
     conn.close()
     return redirect(url_for("index"))
 
 
+# CONTEÚDOS
 @app.route("/add/conteudo", methods=["POST"])
 def add_conteudo():
     if not usuario_logado():
@@ -367,10 +476,7 @@ def toggle_conteudo(item_id):
 
     conn = conectar()
     cur = conn.cursor()
-    cur.execute(
-        "SELECT status FROM conteudos WHERE id = ? AND usuario_id = ?",
-        (item_id, session["usuario_id"])
-    )
+    cur.execute("SELECT status FROM conteudos WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
 
     if item:
@@ -418,15 +524,13 @@ def delete_conteudo(item_id):
 
     conn = conectar()
     cur = conn.cursor()
-    cur.execute(
-        "DELETE FROM conteudos WHERE id = ? AND usuario_id = ?",
-        (item_id, session["usuario_id"])
-    )
+    cur.execute("DELETE FROM conteudos WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     conn.commit()
     conn.close()
     return redirect(url_for("index"))
 
 
+# QUESTÕES
 @app.route("/add/questao", methods=["POST"])
 def add_questao():
     if not usuario_logado():
@@ -461,10 +565,7 @@ def toggle_questao(item_id):
 
     conn = conectar()
     cur = conn.cursor()
-    cur.execute(
-        "SELECT status FROM questoes WHERE id = ? AND usuario_id = ?",
-        (item_id, session["usuario_id"])
-    )
+    cur.execute("SELECT status FROM questoes WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
 
     if item:
@@ -514,15 +615,13 @@ def delete_questao(item_id):
 
     conn = conectar()
     cur = conn.cursor()
-    cur.execute(
-        "DELETE FROM questoes WHERE id = ? AND usuario_id = ?",
-        (item_id, session["usuario_id"])
-    )
+    cur.execute("DELETE FROM questoes WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     conn.commit()
     conn.close()
     return redirect(url_for("index"))
 
 
+# METAS DIÁRIAS
 @app.route("/add/meta", methods=["POST"])
 def add_meta():
     if not usuario_logado():
@@ -531,10 +630,7 @@ def add_meta():
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        """
-        INSERT INTO metas_diarias (usuario_id, titulo, materia, status)
-        VALUES (?, ?, ?, ?)
-        """,
+        "INSERT INTO metas_diarias (usuario_id, titulo, materia, status) VALUES (?, ?, ?, ?)",
         (
             session["usuario_id"],
             request.form["titulo"],
@@ -554,10 +650,7 @@ def toggle_meta(item_id):
 
     conn = conectar()
     cur = conn.cursor()
-    cur.execute(
-        "SELECT status FROM metas_diarias WHERE id = ? AND usuario_id = ?",
-        (item_id, session["usuario_id"])
-    )
+    cur.execute("SELECT status FROM metas_diarias WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
 
     if item:
@@ -579,10 +672,131 @@ def delete_meta(item_id):
 
     conn = conectar()
     cur = conn.cursor()
+    cur.execute("DELETE FROM metas_diarias WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("index"))
+
+
+# METAS SEMANAIS
+@app.route("/add/meta-semanal", methods=["POST"])
+def add_meta_semanal():
+    if not usuario_logado():
+        return redirect(url_for("login"))
+
+    conn = conectar()
+    cur = conn.cursor()
     cur.execute(
-        "DELETE FROM metas_diarias WHERE id = ? AND usuario_id = ?",
-        (item_id, session["usuario_id"])
+        "INSERT INTO metas_semanais (usuario_id, titulo, materia, status) VALUES (?, ?, ?, ?)",
+        (
+            session["usuario_id"],
+            request.form["titulo"],
+            request.form["materia"],
+            "pendente",
+        )
     )
+    conn.commit()
+    conn.close()
+    return redirect(url_for("index"))
+
+
+@app.route("/toggle/meta-semanal/<int:item_id>")
+def toggle_meta_semanal(item_id):
+    if not usuario_logado():
+        return redirect(url_for("login"))
+
+    conn = conectar()
+    cur = conn.cursor()
+    cur.execute("SELECT status FROM metas_semanais WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
+    item = cur.fetchone()
+
+    if item:
+        novo_status = "concluido" if item["status"] == "pendente" else "pendente"
+        cur.execute(
+            "UPDATE metas_semanais SET status = ? WHERE id = ? AND usuario_id = ?",
+            (novo_status, item_id, session["usuario_id"])
+        )
+        conn.commit()
+
+    conn.close()
+    return redirect(url_for("index"))
+
+
+@app.route("/delete/meta-semanal/<int:item_id>")
+def delete_meta_semanal(item_id):
+    if not usuario_logado():
+        return redirect(url_for("login"))
+
+    conn = conectar()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM metas_semanais WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("index"))
+
+
+# FLASHCARDS
+@app.route("/add/flashcard", methods=["POST"])
+def add_flashcard():
+    if not usuario_logado():
+        return redirect(url_for("login"))
+
+    conn = conectar()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO flashcards (usuario_id, frente, verso, materia, status)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (
+            session["usuario_id"],
+            request.form["frente"],
+            request.form["verso"],
+            request.form["materia"],
+            "novo",
+        )
+    )
+    conn.commit()
+    conn.close()
+    return redirect(url_for("index"))
+
+
+@app.route("/toggle/flashcard/<int:item_id>")
+def toggle_flashcard(item_id):
+    if not usuario_logado():
+        return redirect(url_for("login"))
+
+    conn = conectar()
+    cur = conn.cursor()
+    cur.execute("SELECT status FROM flashcards WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
+    item = cur.fetchone()
+
+    if item:
+        if item["status"] == "novo":
+            novo_status = "revisando"
+        elif item["status"] == "revisando":
+            novo_status = "aprendido"
+        else:
+            novo_status = "novo"
+
+        cur.execute(
+            "UPDATE flashcards SET status = ? WHERE id = ? AND usuario_id = ?",
+            (novo_status, item_id, session["usuario_id"])
+        )
+        conn.commit()
+
+    conn.close()
+    return redirect(url_for("index"))
+
+
+@app.route("/delete/flashcard/<int:item_id>")
+def delete_flashcard(item_id):
+    if not usuario_logado():
+        return redirect(url_for("login"))
+
+    conn = conectar()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM flashcards WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     conn.commit()
     conn.close()
     return redirect(url_for("index"))

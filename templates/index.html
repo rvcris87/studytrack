@@ -7,20 +7,36 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
-<body>
+<body class="theme-dark">
+
+    <div class="topbar">
+        <div class="brand">
+            <div class="brand-dot"></div>
+            <span>StudyTrack</span>
+        </div>
+
+        <div class="topbar-actions">
+            <button class="ghost-btn" onclick="trocarTema()">Tema</button>
+            <a href="/logout" class="ghost-link">Sair</a>
+        </div>
+    </div>
 
     <header class="hero">
-        <div class="hero-content">
-            <p class="mini-tag">STUDYTRACK</p>
-            <h1>Olá, {{ nome_usuario }} 👋</h1>
+        <div class="hero-copy">
+            <p class="mini-tag">PAINEL UNIVERSAL DE ESTUDOS</p>
+            <h1>Organize sua rotina de estudos com um visual mais profissional</h1>
             <p class="hero-sub">
-                Seu painel de estudos para faculdade, ENEM, vestibular, medicina, programação e estudo pessoal.
+                Planejamento, conteúdos, questões, flashcards, metas e revisão em um só lugar.
             </p>
-            <a href="/logout" class="logout-link">Sair</a>
+
+            <div class="hero-badges">
+                <span class="hero-badge">Olá, {{ nome_usuario }}</span>
+                <span class="hero-badge">🔥 {{ streak }} dias de sequência</span>
+            </div>
         </div>
     </header>
 
-    <section class="cards">
+    <section class="cards cards-4">
         <div class="card">
             <span class="card-label">Planejamento concluído</span>
             <h2>{{ progresso["planejamento"] }}/{{ total_planejamentos }}</h2>
@@ -37,8 +53,8 @@
         </div>
 
         <div class="card">
-            <span class="card-label">Metas diárias concluídas</span>
-            <h2>{{ progresso["metas"] }}/{{ total_metas }}</h2>
+            <span class="card-label">Flashcards aprendidos</span>
+            <h2>{{ progresso["flashcards"] }}/{{ total_flashcards }}</h2>
         </div>
     </section>
 
@@ -48,7 +64,7 @@
             <div>
                 <div class="painel-header">
                     <h2>Dashboard</h2>
-                    <p>Visão geral do seu progresso.</p>
+                    <p>Resumo geral do seu progresso.</p>
                 </div>
                 <div class="grafico-box">
                     <canvas id="graficoStatus"></canvas>
@@ -58,8 +74,9 @@
             <div>
                 <div class="painel-header">
                     <h2>Estatísticas por matéria</h2>
-                    <p>Veja onde está concentrado seu estudo.</p>
+                    <p>Onde seu estudo está concentrado.</p>
                 </div>
+
                 <div class="stats-lista">
                     {% if estatisticas_materia %}
                         {% for materia, total in estatisticas_materia.items() %}
@@ -75,24 +92,52 @@
             </div>
         </section>
 
-        <section class="painel" style="margin-bottom: 18px;">
-            <div class="painel-header">
-                <h2>Hoje</h2>
-                <p>O que merece sua atenção agora.</p>
+        <section class="painel painel-grid" style="margin-bottom: 18px;">
+            <div>
+                <div class="painel-header">
+                    <h2>Hoje</h2>
+                    <p>Itens pendentes que merecem atenção.</p>
+                </div>
+
+                <div class="hoje-lista">
+                    {% if hoje_lista %}
+                        {% for item in hoje_lista %}
+                        <article class="mini-card prioridade-{{ item['prioridade'] }}">
+                            <h3>{{ item["titulo"] }}</h3>
+                            <p>{{ item["materia"] if item["materia"] else "Sem matéria" }}</p>
+                            <span>Prazo: {{ item["prazo"] if item["prazo"] else "Sem prazo" }}</span>
+                        </article>
+                        {% endfor %}
+                    {% else %}
+                        <p class="descricao">Nenhum item pendente por enquanto.</p>
+                    {% endif %}
+                </div>
             </div>
 
-            <div class="hoje-lista">
-                {% if hoje %}
-                    {% for item in hoje %}
-                    <article class="mini-card prioridade-{{ item['prioridade'] }}">
-                        <h3>{{ item["titulo"] }}</h3>
-                        <p>{{ item["materia"] if item["materia"] else "Sem matéria" }}</p>
-                        <span>Prazo: {{ item["prazo"] if item["prazo"] else "Sem prazo" }}</span>
-                    </article>
+            <div>
+                <div class="painel-header">
+                    <h2>Calendário semanal</h2>
+                    <p>Próximos 7 dias.</p>
+                </div>
+
+                <div class="semana-grid">
+                    {% for dia in semana %}
+                    <div class="semana-item">
+                        <div class="semana-topo">{{ dia["rotulo"] }}</div>
+
+                        {% if dia["itens"] %}
+                            {% for item in dia["itens"] %}
+                            <div class="semana-card prioridade-{{ item['prioridade'] }}">
+                                <strong>{{ item["titulo"] }}</strong>
+                                <span>{{ item["materia"] if item["materia"] else "Sem matéria" }}</span>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="semana-vazio">Sem itens</div>
+                        {% endif %}
+                    </div>
                     {% endfor %}
-                {% else %}
-                    <p class="descricao">Nenhum item pendente por enquanto.</p>
-                {% endif %}
+                </div>
             </div>
         </section>
 
@@ -102,7 +147,7 @@
                 <p>Encontre qualquer item rapidamente.</p>
             </div>
 
-            <form method="GET" class="form-modern">
+            <form method="GET" class="form-modern form-filtros">
                 <input type="text" name="busca" placeholder="Buscar..." value="{{ busca }}">
 
                 <select name="materia">
@@ -118,6 +163,15 @@
                     <option value="concluido" {% if filtro == "concluido" %}selected{% endif %}>Concluídos</option>
                     <option value="aprendido" {% if filtro == "aprendido" %}selected{% endif %}>Aprendidos</option>
                     <option value="resolvido" {% if filtro == "resolvido" %}selected{% endif %}>Resolvidos</option>
+                    <option value="novo" {% if filtro == "novo" %}selected{% endif %}>Flashcards novos</option>
+                    <option value="revisando" {% if filtro == "revisando" %}selected{% endif %}>Flashcards revisando</option>
+                </select>
+
+                <select name="prioridade">
+                    <option value="todas" {% if prioridade_filtro == "todas" %}selected{% endif %}>Todas prioridades</option>
+                    <option value="baixa" {% if prioridade_filtro == "baixa" %}selected{% endif %}>Baixa</option>
+                    <option value="média" {% if prioridade_filtro == "média" %}selected{% endif %}>Média</option>
+                    <option value="alta" {% if prioridade_filtro == "alta" %}selected{% endif %}>Alta</option>
                 </select>
 
                 <button type="submit">Aplicar filtros</button>
@@ -128,7 +182,8 @@
             <button class="tab-btn active" onclick="abrirAba('planejamento', this)">Planejamento</button>
             <button class="tab-btn" onclick="abrirAba('conteudos', this)">Conteúdos</button>
             <button class="tab-btn" onclick="abrirAba('questoes', this)">Questões</button>
-            <button class="tab-btn" onclick="abrirAba('metas', this)">Metas diárias</button>
+            <button class="tab-btn" onclick="abrirAba('metas', this)">Metas</button>
+            <button class="tab-btn" onclick="abrirAba('flashcards', this)">Flashcards</button>
             <button class="tab-btn" onclick="abrirAba('revisao', this)">Revisão</button>
         </section>
 
@@ -141,7 +196,7 @@
 
                 <form action="/add/planejamento" method="POST" class="form-modern">
                     <input name="titulo" placeholder="Título da tarefa ou meta" required>
-                    <input name="materia" placeholder="Matéria (ex: Biologia, Química, Programação)">
+                    <input name="materia" placeholder="Matéria">
                     <input type="date" name="prazo">
                     <select name="prioridade">
                         <option value="baixa">Baixa</option>
@@ -256,7 +311,7 @@
             <div class="painel">
                 <div class="painel-header">
                     <h2>Questões</h2>
-                    <p>Cadastre questões de ENEM, faculdade, vestibular, medicina, programação e mais.</p>
+                    <p>Cadastre questões de qualquer área.</p>
                 </div>
 
                 <form action="/add/questao" method="POST" class="form-modern">
@@ -323,37 +378,129 @@
         </section>
 
         <section id="metas" class="aba-conteudo">
-            <div class="painel">
-                <div class="painel-header">
-                    <h2>Metas diárias</h2>
-                    <p>Defina pequenas metas para hoje.</p>
+            <div class="painel painel-grid">
+                <div>
+                    <div class="painel-header">
+                        <h2>Metas diárias</h2>
+                        <p>Pequenas metas para hoje.</p>
+                    </div>
+
+                    <form action="/add/meta" method="POST" class="form-modern">
+                        <input name="titulo" placeholder="Ex: fazer 10 questões de química" required>
+                        <input name="materia" placeholder="Matéria">
+                        <button type="submit">Adicionar</button>
+                    </form>
+
+                    <div class="lista">
+                        {% for item in metas_diarias %}
+                        <article class="item-card {{ item['status'] }}">
+                            <div class="item-topo">
+                                <div>
+                                    <h3>{{ item["titulo"] }}</h3>
+                                    <p class="meta">{{ item["materia"] if item["materia"] else "Sem matéria" }}</p>
+                                </div>
+                                <span class="badge">{{ item["status"] }}</span>
+                            </div>
+
+                            <div class="acoes">
+                                <a href="/toggle/meta/{{ item['id'] }}" class="acao-link">
+                                    <button type="button">
+                                        {% if item["status"] == "concluido" %}Desmarcar{% else %}Concluir{% endif %}
+                                    </button>
+                                </a>
+
+                                <a href="/delete/meta/{{ item['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir esta meta?')">
+                                    <button type="button" class="delete">Excluir</button>
+                                </a>
+                            </div>
+                        </article>
+                        {% endfor %}
+                    </div>
                 </div>
 
-                <form action="/add/meta" method="POST" class="form-modern">
-                    <input name="titulo" placeholder="Ex: fazer 10 questões de química" required>
+                <div>
+                    <div class="painel-header">
+                        <h2>Metas semanais</h2>
+                        <p>Objetivos da semana.</p>
+                    </div>
+
+                    <form action="/add/meta-semanal" method="POST" class="form-modern">
+                        <input name="titulo" placeholder="Ex: revisar todo o sistema digestório" required>
+                        <input name="materia" placeholder="Matéria">
+                        <button type="submit">Adicionar</button>
+                    </form>
+
+                    <div class="lista">
+                        {% for item in metas_semanais %}
+                        <article class="item-card {{ item['status'] }}">
+                            <div class="item-topo">
+                                <div>
+                                    <h3>{{ item["titulo"] }}</h3>
+                                    <p class="meta">{{ item["materia"] if item["materia"] else "Sem matéria" }}</p>
+                                </div>
+                                <span class="badge">{{ item["status"] }}</span>
+                            </div>
+
+                            <div class="acoes">
+                                <a href="/toggle/meta-semanal/{{ item['id'] }}" class="acao-link">
+                                    <button type="button">
+                                        {% if item["status"] == "concluido" %}Desmarcar{% else %}Concluir{% endif %}
+                                    </button>
+                                </a>
+
+                                <a href="/delete/meta-semanal/{{ item['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir esta meta semanal?')">
+                                    <button type="button" class="delete">Excluir</button>
+                                </a>
+                            </div>
+                        </article>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="flashcards" class="aba-conteudo">
+            <div class="painel">
+                <div class="painel-header">
+                    <h2>Flashcards</h2>
+                    <p>Crie cards rápidos para revisão.</p>
+                </div>
+
+                <form action="/add/flashcard" method="POST" class="form-modern">
+                    <input name="frente" placeholder="Frente do card" required>
                     <input name="materia" placeholder="Matéria">
+                    <textarea name="verso" placeholder="Verso do card" required></textarea>
                     <button type="submit">Adicionar</button>
                 </form>
 
-                <div class="lista">
-                    {% for item in metas %}
-                    <article class="item-card {{ item['status'] }}">
-                        <div class="item-topo">
-                            <div>
-                                <h3>{{ item["titulo"] }}</h3>
-                                <p class="meta">{{ item["materia"] if item["materia"] else "Sem matéria" }}</p>
+                <div class="flashcards-grid">
+                    {% for item in flashcards %}
+                    <article class="flashcard-card">
+                        <div class="flashcard-inner">
+                            <div class="flashcard-front">
+                                <span class="flashcard-label">{{ item["materia"] if item["materia"] else "Sem matéria" }}</span>
+                                <h3>{{ item["frente"] }}</h3>
+                                <span class="badge">{{ item["status"] }}</span>
                             </div>
-                            <span class="badge">{{ item["status"] }}</span>
+                            <div class="flashcard-back">
+                                <p>{{ item["verso"] }}</p>
+                            </div>
                         </div>
 
                         <div class="acoes">
-                            <a href="/toggle/meta/{{ item['id'] }}" class="acao-link">
+                            <a href="/toggle/flashcard/{{ item['id'] }}" class="acao-link">
                                 <button type="button">
-                                    {% if item["status"] == "concluido" %}Desmarcar{% else %}Concluir{% endif %}
+                                    {% if item["status"] == "novo" %}
+                                        Revisar
+                                    {% elif item["status"] == "revisando" %}
+                                        Aprendido
+                                    {% else %}
+                                        Reiniciar
+                                    {% endif %}
                                 </button>
                             </a>
 
-                            <a href="/delete/meta/{{ item['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir esta meta?')">
+                            <a href="/delete/flashcard/{{ item['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir este flashcard?')">
                                 <button type="button" class="delete">Excluir</button>
                             </a>
                         </div>
@@ -364,38 +511,73 @@
         </section>
 
         <section id="revisao" class="aba-conteudo">
-            <div class="painel">
-                <div class="painel-header">
-                    <h2>Revisão</h2>
-                    <p>Sorteie uma questão pendente para revisar.</p>
-                </div>
+            <div class="painel painel-grid">
+                <div>
+                    <div class="painel-header">
+                        <h2>Revisão de questões</h2>
+                        <p>Sorteie uma questão pendente.</p>
+                    </div>
 
-                <div class="revisao-box">
-                    <button type="button" onclick="sortearQuestao()">Sortear questão</button>
+                    <div class="revisao-box">
+                        <button type="button" onclick="sortearQuestao()">Sortear questão</button>
 
-                    <div id="card-revisao" class="item-card" style="display:none; margin-top:16px;">
-                        <div class="item-topo">
-                            <div>
-                                <h3 id="rev-pergunta">Pergunta</h3>
-                                <p class="meta" id="rev-meta">Matéria • Tema • Nível</p>
+                        <div id="card-revisao" class="item-card" style="display:none; margin-top:16px;">
+                            <div class="item-topo">
+                                <div>
+                                    <h3 id="rev-pergunta">Pergunta</h3>
+                                    <p class="meta" id="rev-meta">Matéria • Tema • Nível</p>
+                                </div>
                             </div>
-                        </div>
 
-                        <button type="button" onclick="mostrarRespostaRevisao()">Mostrar resposta</button>
-                        <p id="rev-resposta" class="descricao" style="display:none;"></p>
+                            <button type="button" onclick="mostrarRespostaRevisao()">Mostrar resposta</button>
+                            <p id="rev-resposta" class="descricao" style="display:none;"></p>
+                        </div>
+                    </div>
+
+                    <div id="dados-revisao" style="display:none;">
+                        {% for item in questoes %}
+                            {% if item["status"] != "resolvido" %}
+                            <div class="dado-questao"
+                                 data-pergunta="{{ item['pergunta'] }}"
+                                 data-resposta="{{ item['resposta'] if item['resposta'] else 'Sem resposta cadastrada.' }}"
+                                 data-meta="{{ item['materia'] if item['materia'] else 'Sem matéria' }} • {{ item['tema'] if item['tema'] else 'Sem tema' }} • {{ item['nivel'] }}">
+                            </div>
+                            {% endif %}
+                        {% endfor %}
                     </div>
                 </div>
 
-                <div id="dados-revisao" style="display:none;">
-                    {% for item in questoes %}
-                        {% if item["status"] != "resolvido" %}
-                        <div class="dado-questao"
-                             data-pergunta="{{ item['pergunta'] }}"
-                             data-resposta="{{ item['resposta'] if item['resposta'] else 'Sem resposta cadastrada.' }}"
-                             data-meta="{{ item['materia'] if item['materia'] else 'Sem matéria' }} • {{ item['tema'] if item['tema'] else 'Sem tema' }} • {{ item['nivel'] }}">
+                <div>
+                    <div class="painel-header">
+                        <h2>Revisão de flashcards</h2>
+                        <p>Sorteie um flashcard.</p>
+                    </div>
+
+                    <div class="revisao-box">
+                        <button type="button" onclick="sortearFlashcard()">Sortear flashcard</button>
+
+                        <div id="card-flash-revisao" class="item-card" style="display:none; margin-top:16px;">
+                            <div class="item-topo">
+                                <div>
+                                    <h3 id="flash-frente">Frente</h3>
+                                    <p class="meta" id="flash-materia">Matéria</p>
+                                </div>
+                            </div>
+
+                            <button type="button" onclick="mostrarVersoFlash()">Mostrar verso</button>
+                            <p id="flash-verso" class="descricao" style="display:none;"></p>
                         </div>
-                        {% endif %}
-                    {% endfor %}
+                    </div>
+
+                    <div id="dados-flash-revisao" style="display:none;">
+                        {% for item in flashcards %}
+                        <div class="dado-flash"
+                             data-frente="{{ item['frente'] }}"
+                             data-verso="{{ item['verso'] }}"
+                             data-materia="{{ item['materia'] if item['materia'] else 'Sem matéria' }}">
+                        </div>
+                        {% endfor %}
+                    </div>
                 </div>
             </div>
         </section>
@@ -435,6 +617,50 @@
             document.getElementById("rev-resposta").style.display = "block";
         }
 
+        function sortearFlashcard() {
+            const itens = document.querySelectorAll('.dado-flash');
+
+            if (itens.length === 0) {
+                alert("Você ainda não tem flashcards.");
+                return;
+            }
+
+            const item = itens[Math.floor(Math.random() * itens.length)];
+
+            document.getElementById("flash-frente").innerText = item.dataset.frente;
+            document.getElementById("flash-materia").innerText = item.dataset.materia;
+            document.getElementById("flash-verso").innerText = item.dataset.verso;
+            document.getElementById("flash-verso").style.display = "none";
+            document.getElementById("card-flash-revisao").style.display = "block";
+        }
+
+        function mostrarVersoFlash() {
+            document.getElementById("flash-verso").style.display = "block";
+        }
+
+        function trocarTema() {
+            const body = document.body;
+            const atual = body.classList.contains("theme-light") ? "theme-light" : "theme-dark";
+
+            if (atual === "theme-dark") {
+                body.classList.remove("theme-dark");
+                body.classList.add("theme-light");
+                localStorage.setItem("studytrack-theme", "light");
+            } else {
+                body.classList.remove("theme-light");
+                body.classList.add("theme-dark");
+                localStorage.setItem("studytrack-theme", "dark");
+            }
+        }
+
+        (function carregarTema() {
+            const tema = localStorage.getItem("studytrack-theme");
+            if (tema === "light") {
+                document.body.classList.remove("theme-dark");
+                document.body.classList.add("theme-light");
+            }
+        })();
+
         const ctx = document.getElementById("graficoStatus");
 
         new Chart(ctx, {
@@ -465,18 +691,18 @@
                 plugins: {
                     legend: {
                         labels: {
-                            color: "#f3fbff"
+                            color: getComputedStyle(document.body).getPropertyValue('--text-color')
                         }
                     }
                 },
                 scales: {
                     x: {
-                        ticks: { color: "#f3fbff" },
-                        grid: { color: "rgba(255,255,255,0.08)" }
+                        ticks: { color: getComputedStyle(document.body).getPropertyValue('--text-color') },
+                        grid: { color: 'rgba(255,255,255,0.08)' }
                     },
                     y: {
-                        ticks: { color: "#f3fbff" },
-                        grid: { color: "rgba(255,255,255,0.08)" }
+                        ticks: { color: getComputedStyle(document.body).getPropertyValue('--text-color') },
+                        grid: { color: 'rgba(255,255,255,0.08)' }
                     }
                 }
             }
