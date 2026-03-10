@@ -4,18 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - StudyTrack</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="/static/style.css">
 </head>
-<body class="login-body">
+<body class="login-page theme-dark">
 
     <div class="login-wrapper">
         <div class="login-box">
             <p class="mini-tag">STUDYTRACK</p>
             <h1>Entrar</h1>
-            <p class="hero-sub">Acesse seu painel de estudos universal.</p>
+            <p class="hero-sub">Acesse sua área de estudos.</p>
 
             {% if erro %}
-                <p class="erro-login">{{ erro }}</p>
+            <p class="erro-login">{{ erro }}</p>
             {% endif %}
 
             <form action="/login" method="POST" class="form-modern">
@@ -27,10 +27,20 @@
 
         <div class="login-box">
             <h2>Criar conta</h2>
+
             <form action="/cadastro" method="POST" class="form-modern">
                 <input type="text" name="nome" placeholder="Seu nome" required>
                 <input type="email" name="email" placeholder="Seu e-mail" required>
                 <input type="password" name="senha" placeholder="Crie uma senha" required>
+
+                <select name="perfil_estudo" required>
+                    <option value="Faculdade">Faculdade</option>
+                    <option value="ENEM">ENEM</option>
+                    <option value="Medicina">Medicina</option>
+                    <option value="Programação">Programação</option>
+                    <option value="Personalizado">Personalizado</option>
+                </select>
+
                 <button type="submit">Cadastrar</button>
             </form>
         </div>
