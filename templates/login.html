@@ -3,47 +3,79 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - StudyTrack</title>
+    <title>Entrar | StudyTrack</title>
+    
     <link rel="stylesheet" href="/static/style.css">
 </head>
-<body class="login-page theme-dark">
+<body class="theme-dark login-body">
 
-    <div class="login-wrapper">
-        <div class="login-box">
-            <p class="mini-tag">STUDYTRACK</p>
-            <h1>Entrar</h1>
-            <p class="hero-sub">Acesse sua área de estudos.</p>
+    <div class="login-shell">
+        <div class="login-topbar">
+            <a href="/" class="login-brand">
+                <div class="brand-dot"></div>
+                <span>StudyTrack</span>
+            </a>
+        </div>
+
+        <section class="login-hero">
+            <div class="login-copy">
+                <p class="mini-tag">PLATAFORMA DE ESTUDOS</p>
+                <h1>Entre ou crie sua conta em poucos segundos.</h1>
+                <p class="login-subtitle">
+                    Organize tarefas, conteúdos, metas, questões e flashcards em um painel simples e bonito.
+                </p>
+
+                <div class="login-points">
+                    <span>✔ Organização visual</span>
+                    <span>✔ Revisão contínua</span>
+                    <span>✔ Progresso semanal</span>
+                </div>
+            </div>
+
+            <div class="login-grid">
+                <article class="auth-card">
+                    <div class="auth-card-header">
+                        <h2>Entrar</h2>
+                        <p>Acesse sua área de estudos.</p>
+                    </div>
+
+                    <form action="/login" method="POST" class="auth-form">
+                        <input type="email" name="email" placeholder="Seu e-mail" required>
+                        <input type="password" name="senha" placeholder="Sua senha" required>
+                        <button type="submit">Entrar</button>
+                    </form>
+                </article>
+
+                <article class="auth-card">
+                    <div class="auth-card-header">
+                        <h2>Criar conta</h2>
+                        <p>Ao cadastrar, você já entra direto no painel.</p>
+                    </div>
+
+                    <form action="/cadastro" method="POST" class="auth-form">
+                        <input type="text" name="nome" placeholder="Seu nome" required>
+                        <input type="email" name="email" placeholder="Seu e-mail" required>
+                        <input type="password" name="senha" placeholder="Crie uma senha" required>
+
+                        <select name="perfil_estudo">
+                            <option value="Personalizado">Personalizado</option>
+                            <option value="ENEM">ENEM</option>
+                            <option value="Faculdade">Faculdade</option>
+                            <option value="Medicina">Medicina</option>
+                            <option value="Programação">Programação</option>
+                        </select>
+
+                        <button type="submit">Criar conta</button>
+                    </form>
+                </article>
+            </div>
 
             {% if erro %}
-            <p class="erro-login">{{ erro }}</p>
+            <div class="auth-error">
+                {{ erro }}
+            </div>
             {% endif %}
-
-            <form action="/login" method="POST" class="form-modern">
-                <input type="email" name="email" placeholder="Seu e-mail" required>
-                <input type="password" name="senha" placeholder="Sua senha" required>
-                <button type="submit">Entrar</button>
-            </form>
-        </div>
-
-        <div class="login-box">
-            <h2>Criar conta</h2>
-
-            <form action="/cadastro" method="POST" class="form-modern">
-                <input type="text" name="nome" placeholder="Seu nome" required>
-                <input type="email" name="email" placeholder="Seu e-mail" required>
-                <input type="password" name="senha" placeholder="Crie uma senha" required>
-
-                <select name="perfil_estudo" required>
-                    <option value="Faculdade">Faculdade</option>
-                    <option value="ENEM">ENEM</option>
-                    <option value="Medicina">Medicina</option>
-                    <option value="Programação">Programação</option>
-                    <option value="Personalizado">Personalizado</option>
-                </select>
-
-                <button type="submit">Cadastrar</button>
-            </form>
-        </div>
+        </section>
     </div>
 
 </body>

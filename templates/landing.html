@@ -4,59 +4,89 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>StudyTrack</title>
+    <link rel="icon" href="/static/favicon.ico">
     <link rel="stylesheet" href="/static/style.css">
 </head>
-<body class="landing-page theme-dark">
+<body class="theme-dark landing-body">
 
-    <div class="landing-shell">
-        <header class="landing-topbar">
-            <div class="brand">
-                <div class="brand-dot"></div>
-                <span>StudyTrack</span>
-            </div>
+    <header class="landing-header">
+        <div class="landing-logo">
+            <div class="brand-dot"></div>
+            <span>StudyTrack</span>
+        </div>
 
+        <nav class="landing-nav">
             <a href="/login" class="ghost-link">Entrar</a>
-        </header>
+            <a href="/login" class="landing-primary">Criar conta</a>
+        </nav>
+    </header>
 
+    <main class="landing-main">
         <section class="landing-hero">
             <div class="landing-copy">
                 <p class="mini-tag">PLATAFORMA DE ESTUDOS</p>
                 <h1>Organize sua rotina com um painel bonito, simples e funcional.</h1>
-                <p class="hero-sub">
+                <p class="landing-subtitle">
                     Planejamento, resumos, questões, metas e flashcards em um só lugar.
                 </p>
 
                 <div class="landing-actions">
-                    <a href="/login" class="primary-link">Começar agora</a>
-                    <a href="/login" class="ghost-link">Criar conta</a>
+                    <a href="/login" class="landing-primary">Começar agora</a>
+                    <a href="/login" class="ghost-link">Entrar</a>
                 </div>
 
-                <div class="hero-badges">
-                    <span class="hero-badge">Tarefas</span>
-                    <span class="hero-badge">Conteúdos</span>
-                    <span class="hero-badge">Questões</span>
-                    <span class="hero-badge">Flashcards</span>
+                <div class="landing-tags">
+                    <span>Tarefas</span>
+                    <span>Conteúdos</span>
+                    <span>Questões</span>
+                    <span>Flashcards</span>
+                    <span>Planejamento</span>
+                    <span>Revisão contínua</span>
+                    <span>Progresso visual</span>
                 </div>
             </div>
 
             <div class="landing-preview">
-                <div class="preview-card">
-                    <div class="preview-stat">
-                        <span>Planejamento</span>
-                        <strong>Organizado</strong>
+                <div class="preview-window">
+                    <div class="preview-top">
+                        <div class="preview-dots">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                        </div>
+                        <small>Dashboard StudyTrack</small>
                     </div>
-                    <div class="preview-stat">
-                        <span>Revisão</span>
-                        <strong>Contínua</strong>
-                    </div>
-                    <div class="preview-stat">
-                        <span>Progresso</span>
-                        <strong>Visual</strong>
+
+                    <div class="preview-grid">
+                        <div class="preview-card">
+                            <span>Metas da semana</span>
+                            <strong>78%</strong>
+                        </div>
+                        <div class="preview-card">
+                            <span>Revisões hoje</span>
+                            <strong>12</strong>
+                        </div>
+                        <div class="preview-card wide">
+                            <span>Sequência sugerida</span>
+                            <ul>
+                                <li>Biologia — Revisão</li>
+                                <li>Química — Exercícios</li>
+                                <li>Redação — Estrutura</li>
+                            </ul>
+                        </div>
+                        <div class="preview-card wide">
+                            <span>Próximas tarefas</span>
+                            <ul>
+                                <li>Lista de matemática</li>
+                                <li>Resumo de fisiologia</li>
+                                <li>Flashcards de química</li>
+                            </ul>
+                        </div>
                     </div>
                 </div>
             </div>
         </section>
-    </div>
+    </main>
 
 </body>
 </html>

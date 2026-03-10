@@ -372,8 +372,19 @@ def cadastro():
         conn.close()
         return render_template("login.html", erro="Esse e-mail já está cadastrado.")
 
+    cur.execute("SELECT * FROM usuarios WHERE email = ?", (email,))
+    usuario = cur.fetchone()
+
     conn.close()
-    return redirect(url_for("login"))
+
+    if not usuario:
+        return render_template("login.html", erro="Não foi possível concluir o cadastro.")
+
+    session.clear()
+    session["usuario_id"] = usuario["id"]
+    session["nome"] = usuario["nome"]
+
+    return redirect("/app")
 
 
 @app.route("/logout")
