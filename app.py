@@ -4,7 +4,7 @@ import os
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "studytrack_ads_dev_key")
+app.secret_key = os.environ.get("SECRET_KEY", "studytrack_universal_dev_key")
 
 BANCO = "studytrack.db"
 
@@ -29,34 +29,39 @@ def criar_banco():
     """)
 
     cur.execute("""
-    CREATE TABLE IF NOT EXISTS tarefas (
+    CREATE TABLE IF NOT EXISTS planejamentos (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         usuario_id INTEGER NOT NULL,
-        nome TEXT NOT NULL,
+        titulo TEXT NOT NULL,
         materia TEXT,
         prazo TEXT,
+        prioridade TEXT DEFAULT 'média',
         status TEXT DEFAULT 'pendente',
         FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
     )
     """)
 
     cur.execute("""
-    CREATE TABLE IF NOT EXISTS termos (
+    CREATE TABLE IF NOT EXISTS conteudos (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         usuario_id INTEGER NOT NULL,
-        palavra TEXT NOT NULL,
-        significado TEXT,
+        titulo TEXT NOT NULL,
+        materia TEXT,
+        descricao TEXT,
         status TEXT DEFAULT 'pendente',
         FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
     )
     """)
 
     cur.execute("""
-    CREATE TABLE IF NOT EXISTS exercicios (
+    CREATE TABLE IF NOT EXISTS questoes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         usuario_id INTEGER NOT NULL,
         pergunta TEXT NOT NULL,
         resposta TEXT,
+        materia TEXT,
+        tema TEXT,
+        nivel TEXT DEFAULT 'médio',
         status TEXT DEFAULT 'pendente',
         FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
     )
@@ -64,6 +69,9 @@ def criar_banco():
 
     conn.commit()
     conn.close()
+
+
+criar_banco()
 
 
 def usuario_logado():
@@ -77,69 +85,84 @@ def index():
 
     busca = request.args.get("busca", "").strip().lower()
     filtro = request.args.get("filtro", "todos")
+    materia_filtro = request.args.get("materia", "todas")
 
     usuario_id = session["usuario_id"]
     conn = conectar()
     cur = conn.cursor()
 
-    cur.execute("SELECT * FROM tarefas WHERE usuario_id = ?", (usuario_id,))
-    tarefas = cur.fetchall()
+    cur.execute("SELECT * FROM planejamentos WHERE usuario_id = ?", (usuario_id,))
+    planejamentos = cur.fetchall()
 
-    cur.execute("SELECT * FROM termos WHERE usuario_id = ?", (usuario_id,))
-    termos = cur.fetchall()
+    cur.execute("SELECT * FROM conteudos WHERE usuario_id = ?", (usuario_id,))
+    conteudos = cur.fetchall()
 
-    cur.execute("SELECT * FROM exercicios WHERE usuario_id = ?", (usuario_id,))
-    exercicios = cur.fetchall()
+    cur.execute("SELECT * FROM questoes WHERE usuario_id = ?", (usuario_id,))
+    questoes = cur.fetchall()
 
     conn.close()
 
     def aplicar_filtro(lista, campos):
         resultado = []
+
         for item in lista:
             texto = " ".join(str(item[campo] or "") for campo in campos).lower()
             passou_busca = busca in texto if busca else True
-            passou_filtro = filtro == "todos" or item["status"] == filtro
-            if passou_busca and passou_filtro:
+            passou_status = filtro == "todos" or item["status"] == filtro
+            passou_materia = materia_filtro == "todas" or (item["materia"] or "") == materia_filtro
+
+            if passou_busca and passou_status and passou_materia:
                 resultado.append(item)
+
         return resultado
 
-    tarefas_filtradas = aplicar_filtro(tarefas, ["nome", "materia", "prazo"])
-    termos_filtrados = aplicar_filtro(termos, ["palavra", "significado"])
-    exercicios_filtrados = aplicar_filtro(exercicios, ["pergunta", "resposta"])
+    planejamentos_filtrados = aplicar_filtro(planejamentos, ["titulo", "materia", "prazo", "prioridade"])
+    conteudos_filtrados = aplicar_filtro(conteudos, ["titulo", "materia", "descricao"])
+    questoes_filtradas = aplicar_filtro(questoes, ["pergunta", "resposta", "materia", "tema", "nivel"])
 
     progresso = {
-        "tarefas": sum(1 for t in tarefas if t["status"] == "concluida"),
-        "termos": sum(1 for t in termos if t["status"] == "aprendido"),
-        "exercicios": sum(1 for e in exercicios if e["status"] == "resolvido"),
+        "planejamento": sum(1 for p in planejamentos if p["status"] == "concluido"),
+        "conteudos": sum(1 for c in conteudos if c["status"] == "aprendido"),
+        "questoes": sum(1 for q in questoes if q["status"] == "resolvido"),
     }
 
     resumo_status = {
-        "tarefas_pendentes": sum(1 for t in tarefas if t["status"] == "pendente"),
-        "tarefas_concluidas": sum(1 for t in tarefas if t["status"] == "concluida"),
-        "termos_pendentes": sum(1 for t in termos if t["status"] == "pendente"),
-        "termos_aprendidos": sum(1 for t in termos if t["status"] == "aprendido"),
-        "exercicios_pendentes": sum(1 for e in exercicios if e["status"] == "pendente"),
-        "exercicios_resolvidos": sum(1 for e in exercicios if e["status"] == "resolvido"),
+        "planejamento_pendentes": sum(1 for p in planejamentos if p["status"] == "pendente"),
+        "planejamento_concluidos": sum(1 for p in planejamentos if p["status"] == "concluido"),
+        "conteudos_pendentes": sum(1 for c in conteudos if c["status"] == "pendente"),
+        "conteudos_aprendidos": sum(1 for c in conteudos if c["status"] == "aprendido"),
+        "questoes_pendentes": sum(1 for q in questoes if q["status"] == "pendente"),
+        "questoes_resolvidas": sum(1 for q in questoes if q["status"] == "resolvido"),
     }
+
+    materias = sorted({
+        item["materia"]
+        for item in list(planejamentos) + list(conteudos) + list(questoes)
+        if item["materia"]
+    })
 
     return render_template(
         "index.html",
         nome_usuario=session["usuario_nome"],
-        tarefas=tarefas_filtradas,
-        termos=termos_filtrados,
-        exercicios=exercicios_filtrados,
-        total_tarefas=len(tarefas),
-        total_termos=len(termos),
-        total_exercicios=len(exercicios),
+        planejamentos=planejamentos_filtrados,
+        conteudos=conteudos_filtrados,
+        questoes=questoes_filtradas,
+        total_planejamentos=len(planejamentos),
+        total_conteudos=len(conteudos),
+        total_questoes=len(questoes),
         progresso=progresso,
         resumo_status=resumo_status,
         busca=busca,
-        filtro=filtro
+        filtro=filtro,
+        materia_filtro=materia_filtro,
+        materias=materias
     )
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    criar_banco()
+
     if request.method == "POST":
         email = request.form["email"].strip()
         senha = request.form["senha"].strip()
@@ -162,6 +185,8 @@ def login():
 
 @app.route("/cadastro", methods=["POST"])
 def cadastro():
+    criar_banco()
+
     nome = request.form["nome"].strip()
     email = request.form["email"].strip()
     senha = request.form["senha"].strip()
@@ -188,20 +213,26 @@ def logout():
     return redirect(url_for("login"))
 
 
-@app.route("/add/tarefa", methods=["POST"])
-def add_tarefa():
+# PLANEJAMENTO
+
+@app.route("/add/planejamento", methods=["POST"])
+def add_planejamento():
     if not usuario_logado():
         return redirect(url_for("login"))
 
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        "INSERT INTO tarefas (usuario_id, nome, materia, prazo, status) VALUES (?, ?, ?, ?, ?)",
+        """
+        INSERT INTO planejamentos (usuario_id, titulo, materia, prazo, prioridade, status)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
         (
             session["usuario_id"],
-            request.form["nome"],
+            request.form["titulo"],
             request.form["materia"],
             request.form["prazo"],
+            request.form["prioridade"],
             "pendente",
         )
     )
@@ -210,23 +241,23 @@ def add_tarefa():
     return redirect(url_for("index"))
 
 
-@app.route("/toggle/tarefa/<int:item_id>")
-def toggle_tarefa(item_id):
+@app.route("/toggle/planejamento/<int:item_id>")
+def toggle_planejamento(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
 
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        "SELECT status FROM tarefas WHERE id = ? AND usuario_id = ?",
+        "SELECT status FROM planejamentos WHERE id = ? AND usuario_id = ?",
         (item_id, session["usuario_id"])
     )
-    tarefa = cur.fetchone()
+    item = cur.fetchone()
 
-    if tarefa:
-        novo_status = "concluida" if tarefa["status"] == "pendente" else "pendente"
+    if item:
+        novo_status = "concluido" if item["status"] == "pendente" else "pendente"
         cur.execute(
-            "UPDATE tarefas SET status = ? WHERE id = ? AND usuario_id = ?",
+            "UPDATE planejamentos SET status = ? WHERE id = ? AND usuario_id = ?",
             (novo_status, item_id, session["usuario_id"])
         )
         conn.commit()
@@ -235,8 +266,8 @@ def toggle_tarefa(item_id):
     return redirect(url_for("index"))
 
 
-@app.route("/edit/tarefa/<int:item_id>", methods=["POST"])
-def edit_tarefa(item_id):
+@app.route("/edit/planejamento/<int:item_id>", methods=["POST"])
+def edit_planejamento(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
 
@@ -244,14 +275,15 @@ def edit_tarefa(item_id):
     cur = conn.cursor()
     cur.execute(
         """
-        UPDATE tarefas
-        SET nome = ?, materia = ?, prazo = ?
+        UPDATE planejamentos
+        SET titulo = ?, materia = ?, prazo = ?, prioridade = ?
         WHERE id = ? AND usuario_id = ?
         """,
         (
-            request.form["nome"],
+            request.form["titulo"],
             request.form["materia"],
             request.form["prazo"],
+            request.form["prioridade"],
             item_id,
             session["usuario_id"]
         )
@@ -261,15 +293,15 @@ def edit_tarefa(item_id):
     return redirect(url_for("index"))
 
 
-@app.route("/delete/tarefa/<int:item_id>")
-def delete_tarefa(item_id):
+@app.route("/delete/planejamento/<int:item_id>")
+def delete_planejamento(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
 
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        "DELETE FROM tarefas WHERE id = ? AND usuario_id = ?",
+        "DELETE FROM planejamentos WHERE id = ? AND usuario_id = ?",
         (item_id, session["usuario_id"])
     )
     conn.commit()
@@ -277,19 +309,25 @@ def delete_tarefa(item_id):
     return redirect(url_for("index"))
 
 
-@app.route("/add/termo", methods=["POST"])
-def add_termo():
+# CONTEÚDOS
+
+@app.route("/add/conteudo", methods=["POST"])
+def add_conteudo():
     if not usuario_logado():
         return redirect(url_for("login"))
 
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        "INSERT INTO termos (usuario_id, palavra, significado, status) VALUES (?, ?, ?, ?)",
+        """
+        INSERT INTO conteudos (usuario_id, titulo, materia, descricao, status)
+        VALUES (?, ?, ?, ?, ?)
+        """,
         (
             session["usuario_id"],
-            request.form["palavra"],
-            request.form["significado"],
+            request.form["titulo"],
+            request.form["materia"],
+            request.form["descricao"],
             "pendente",
         )
     )
@@ -298,23 +336,23 @@ def add_termo():
     return redirect(url_for("index"))
 
 
-@app.route("/toggle/termo/<int:item_id>")
-def toggle_termo(item_id):
+@app.route("/toggle/conteudo/<int:item_id>")
+def toggle_conteudo(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
 
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        "SELECT status FROM termos WHERE id = ? AND usuario_id = ?",
+        "SELECT status FROM conteudos WHERE id = ? AND usuario_id = ?",
         (item_id, session["usuario_id"])
     )
-    termo = cur.fetchone()
+    item = cur.fetchone()
 
-    if termo:
-        novo_status = "aprendido" if termo["status"] == "pendente" else "pendente"
+    if item:
+        novo_status = "aprendido" if item["status"] == "pendente" else "pendente"
         cur.execute(
-            "UPDATE termos SET status = ? WHERE id = ? AND usuario_id = ?",
+            "UPDATE conteudos SET status = ? WHERE id = ? AND usuario_id = ?",
             (novo_status, item_id, session["usuario_id"])
         )
         conn.commit()
@@ -323,8 +361,8 @@ def toggle_termo(item_id):
     return redirect(url_for("index"))
 
 
-@app.route("/edit/termo/<int:item_id>", methods=["POST"])
-def edit_termo(item_id):
+@app.route("/edit/conteudo/<int:item_id>", methods=["POST"])
+def edit_conteudo(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
 
@@ -332,13 +370,14 @@ def edit_termo(item_id):
     cur = conn.cursor()
     cur.execute(
         """
-        UPDATE termos
-        SET palavra = ?, significado = ?
+        UPDATE conteudos
+        SET titulo = ?, materia = ?, descricao = ?
         WHERE id = ? AND usuario_id = ?
         """,
         (
-            request.form["palavra"],
-            request.form["significado"],
+            request.form["titulo"],
+            request.form["materia"],
+            request.form["descricao"],
             item_id,
             session["usuario_id"]
         )
@@ -348,15 +387,15 @@ def edit_termo(item_id):
     return redirect(url_for("index"))
 
 
-@app.route("/delete/termo/<int:item_id>")
-def delete_termo(item_id):
+@app.route("/delete/conteudo/<int:item_id>")
+def delete_conteudo(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
 
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        "DELETE FROM termos WHERE id = ? AND usuario_id = ?",
+        "DELETE FROM conteudos WHERE id = ? AND usuario_id = ?",
         (item_id, session["usuario_id"])
     )
     conn.commit()
@@ -364,19 +403,27 @@ def delete_termo(item_id):
     return redirect(url_for("index"))
 
 
-@app.route("/add/exercicio", methods=["POST"])
-def add_exercicio():
+# QUESTÕES
+
+@app.route("/add/questao", methods=["POST"])
+def add_questao():
     if not usuario_logado():
         return redirect(url_for("login"))
 
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        "INSERT INTO exercicios (usuario_id, pergunta, resposta, status) VALUES (?, ?, ?, ?)",
+        """
+        INSERT INTO questoes (usuario_id, pergunta, resposta, materia, tema, nivel, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
         (
             session["usuario_id"],
             request.form["pergunta"],
             request.form["resposta"],
+            request.form["materia"],
+            request.form["tema"],
+            request.form["nivel"],
             "pendente",
         )
     )
@@ -385,23 +432,23 @@ def add_exercicio():
     return redirect(url_for("index"))
 
 
-@app.route("/toggle/exercicio/<int:item_id>")
-def toggle_exercicio(item_id):
+@app.route("/toggle/questao/<int:item_id>")
+def toggle_questao(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
 
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        "SELECT status FROM exercicios WHERE id = ? AND usuario_id = ?",
+        "SELECT status FROM questoes WHERE id = ? AND usuario_id = ?",
         (item_id, session["usuario_id"])
     )
-    exercicio = cur.fetchone()
+    item = cur.fetchone()
 
-    if exercicio:
-        novo_status = "resolvido" if exercicio["status"] == "pendente" else "pendente"
+    if item:
+        novo_status = "resolvido" if item["status"] == "pendente" else "pendente"
         cur.execute(
-            "UPDATE exercicios SET status = ? WHERE id = ? AND usuario_id = ?",
+            "UPDATE questoes SET status = ? WHERE id = ? AND usuario_id = ?",
             (novo_status, item_id, session["usuario_id"])
         )
         conn.commit()
@@ -410,8 +457,8 @@ def toggle_exercicio(item_id):
     return redirect(url_for("index"))
 
 
-@app.route("/edit/exercicio/<int:item_id>", methods=["POST"])
-def edit_exercicio(item_id):
+@app.route("/edit/questao/<int:item_id>", methods=["POST"])
+def edit_questao(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
 
@@ -419,13 +466,16 @@ def edit_exercicio(item_id):
     cur = conn.cursor()
     cur.execute(
         """
-        UPDATE exercicios
-        SET pergunta = ?, resposta = ?
+        UPDATE questoes
+        SET pergunta = ?, resposta = ?, materia = ?, tema = ?, nivel = ?
         WHERE id = ? AND usuario_id = ?
         """,
         (
             request.form["pergunta"],
             request.form["resposta"],
+            request.form["materia"],
+            request.form["tema"],
+            request.form["nivel"],
             item_id,
             session["usuario_id"]
         )
@@ -435,22 +485,21 @@ def edit_exercicio(item_id):
     return redirect(url_for("index"))
 
 
-@app.route("/delete/exercicio/<int:item_id>")
-def delete_exercicio(item_id):
+@app.route("/delete/questao/<int:item_id>")
+def delete_questao(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
 
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        "DELETE FROM exercicios WHERE id = ? AND usuario_id = ?",
+        "DELETE FROM questoes WHERE id = ? AND usuario_id = ?",
         (item_id, session["usuario_id"])
     )
     conn.commit()
     conn.close()
     return redirect(url_for("index"))
 
-criar_banco()
 
 if __name__ == "__main__":
     app.run(debug=True)

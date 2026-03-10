@@ -11,10 +11,10 @@
 
     <header class="hero">
         <div class="hero-content">
-            <p class="mini-tag">STUDYTRACK ADS</p>
+            <p class="mini-tag">STUDYTRACK</p>
             <h1>Olá, {{ nome_usuario }} 👋</h1>
             <p class="hero-sub">
-                Organize a faculdade, pratique Python e acompanhe seu progresso.
+                Um painel de estudos para faculdade, ENEM, vestibular, medicina, programação e estudo pessoal.
             </p>
             <a href="/logout" class="logout-link">Sair</a>
         </div>
@@ -22,18 +22,18 @@
 
     <section class="cards">
         <div class="card">
-            <span class="card-label">Tarefas concluídas</span>
-            <h2>{{ progresso["tarefas"] }}/{{ total_tarefas }}</h2>
+            <span class="card-label">Planejamento concluído</span>
+            <h2>{{ progresso["planejamento"] }}/{{ total_planejamentos }}</h2>
         </div>
 
         <div class="card">
-            <span class="card-label">Termos aprendidos</span>
-            <h2>{{ progresso["termos"] }}/{{ total_termos }}</h2>
+            <span class="card-label">Conteúdos aprendidos</span>
+            <h2>{{ progresso["conteudos"] }}/{{ total_conteudos }}</h2>
         </div>
 
         <div class="card">
-            <span class="card-label">Exercícios resolvidos</span>
-            <h2>{{ progresso["exercicios"] }}/{{ total_exercicios }}</h2>
+            <span class="card-label">Questões resolvidas</span>
+            <h2>{{ progresso["questoes"] }}/{{ total_questoes }}</h2>
         </div>
     </section>
 
@@ -52,74 +52,95 @@
         <section class="painel" style="margin-bottom: 18px;">
             <div class="painel-header">
                 <h2>Busca e filtros</h2>
-                <p>Encontre itens rapidamente e filtre por status.</p>
+                <p>Encontre qualquer item rapidamente.</p>
             </div>
 
             <form method="GET" class="form-modern">
                 <input type="text" name="busca" placeholder="Buscar..." value="{{ busca }}">
+
+                <select name="materia">
+                    <option value="todas" {% if materia_filtro == "todas" %}selected{% endif %}>Todas as matérias</option>
+                    {% for materia in materias %}
+                    <option value="{{ materia }}" {% if materia_filtro == materia %}selected{% endif %}>{{ materia }}</option>
+                    {% endfor %}
+                </select>
+
                 <select name="filtro">
-                    <option value="todos" {% if filtro == "todos" %}selected{% endif %}>Todos</option>
+                    <option value="todos" {% if filtro == "todos" %}selected{% endif %}>Todos os status</option>
                     <option value="pendente" {% if filtro == "pendente" %}selected{% endif %}>Pendentes</option>
-                    <option value="concluida" {% if filtro == "concluida" %}selected{% endif %}>Concluídas</option>
+                    <option value="concluido" {% if filtro == "concluido" %}selected{% endif %}>Concluídos</option>
                     <option value="aprendido" {% if filtro == "aprendido" %}selected{% endif %}>Aprendidos</option>
                     <option value="resolvido" {% if filtro == "resolvido" %}selected{% endif %}>Resolvidos</option>
                 </select>
+
                 <button type="submit">Aplicar filtros</button>
             </form>
         </section>
 
         <section class="tabs-principais">
-            <button class="tab-btn active" onclick="abrirAba('faculdade', this)">Faculdade</button>
-            <button class="tab-btn" onclick="abrirAba('glossario', this)">Glossário</button>
-            <button class="tab-btn" onclick="abrirAba('python', this)">Python</button>
+            <button class="tab-btn active" onclick="abrirAba('planejamento', this)">Planejamento</button>
+            <button class="tab-btn" onclick="abrirAba('conteudos', this)">Conteúdos</button>
+            <button class="tab-btn" onclick="abrirAba('questoes', this)">Questões</button>
             <button class="tab-btn" onclick="abrirAba('revisao', this)">Revisão</button>
         </section>
 
-        <section id="faculdade" class="aba-conteudo active">
+        <section id="planejamento" class="aba-conteudo active">
             <div class="painel">
                 <div class="painel-header">
-                    <h2>Tarefas da Faculdade</h2>
-                    <p>Cadastre, conclua, edite e exclua tarefas.</p>
+                    <h2>Planejamento</h2>
+                    <p>Organize tarefas, metas e prazos.</p>
                 </div>
 
-                <form action="/add/tarefa" method="POST" class="form-modern">
-                    <input name="nome" placeholder="Nome da tarefa" required>
-                    <input name="materia" placeholder="Matéria">
+                <form action="/add/planejamento" method="POST" class="form-modern">
+                    <input name="titulo" placeholder="Título da tarefa ou meta" required>
+                    <input name="materia" placeholder="Matéria (ex: Biologia, Química, Programação)">
                     <input type="date" name="prazo">
-                    <button type="submit">Adicionar tarefa</button>
+                    <select name="prioridade">
+                        <option value="baixa">Baixa</option>
+                        <option value="média">Média</option>
+                        <option value="alta">Alta</option>
+                    </select>
+                    <button type="submit">Adicionar</button>
                 </form>
 
                 <div class="lista">
-                    {% for tarefa in tarefas %}
-                    <article class="item-card {{ tarefa['status'] }}">
+                    {% for item in planejamentos %}
+                    <article class="item-card {{ item['status'] }}">
                         <div class="item-topo">
                             <div>
-                                <h3>{{ tarefa["nome"] }}</h3>
-                                <p class="meta">{{ tarefa["materia"] if tarefa["materia"] else "Matéria não informada" }}</p>
+                                <h3>{{ item["titulo"] }}</h3>
+                                <p class="meta">{{ item["materia"] if item["materia"] else "Matéria não informada" }}</p>
                             </div>
-                            <span class="badge">{{ tarefa["status"] }}</span>
+                            <span class="badge">{{ item["status"] }}</span>
                         </div>
 
-                        <p class="descricao">Prazo: {{ tarefa["prazo"] if tarefa["prazo"] else "Sem prazo definido" }}</p>
+                        <p class="descricao">
+                            Prazo: {{ item["prazo"] if item["prazo"] else "Sem prazo" }} • Prioridade: {{ item["prioridade"] }}
+                        </p>
 
                         <details class="editar-box">
                             <summary>Editar</summary>
-                            <form action="/edit/tarefa/{{ tarefa['id'] }}" method="POST" class="form-modern">
-                                <input name="nome" value="{{ tarefa['nome'] }}" required>
-                                <input name="materia" value="{{ tarefa['materia'] }}">
-                                <input type="date" name="prazo" value="{{ tarefa['prazo'] }}">
+                            <form action="/edit/planejamento/{{ item['id'] }}" method="POST" class="form-modern">
+                                <input name="titulo" value="{{ item['titulo'] }}" required>
+                                <input name="materia" value="{{ item['materia'] }}">
+                                <input type="date" name="prazo" value="{{ item['prazo'] }}">
+                                <select name="prioridade">
+                                    <option value="baixa" {% if item["prioridade"] == "baixa" %}selected{% endif %}>Baixa</option>
+                                    <option value="média" {% if item["prioridade"] == "média" %}selected{% endif %}>Média</option>
+                                    <option value="alta" {% if item["prioridade"] == "alta" %}selected{% endif %}>Alta</option>
+                                </select>
                                 <button type="submit">Salvar edição</button>
                             </form>
                         </details>
 
                         <div class="acoes">
-                            <a href="/toggle/tarefa/{{ tarefa['id'] }}" class="acao-link">
+                            <a href="/toggle/planejamento/{{ item['id'] }}" class="acao-link">
                                 <button type="button">
-                                    {% if tarefa["status"] == "concluida" %}Desmarcar{% else %}Concluir{% endif %}
+                                    {% if item["status"] == "concluido" %}Desmarcar{% else %}Concluir{% endif %}
                                 </button>
                             </a>
 
-                            <a href="/delete/tarefa/{{ tarefa['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir esta tarefa?')">
+                            <a href="/delete/planejamento/{{ item['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir este item?')">
                                 <button type="button" class="delete">Excluir</button>
                             </a>
                         </div>
@@ -129,48 +150,51 @@
             </div>
         </section>
 
-        <section id="glossario" class="aba-conteudo">
+        <section id="conteudos" class="aba-conteudo">
             <div class="painel">
                 <div class="painel-header">
-                    <h2>Glossário de Estudos</h2>
-                    <p>Edite conceitos e acompanhe o que já aprendeu.</p>
+                    <h2>Conteúdos</h2>
+                    <p>Guarde resumos, fórmulas, conceitos e anotações.</p>
                 </div>
 
-                <form action="/add/termo" method="POST" class="form-modern">
-                    <input name="palavra" placeholder="Palavra ou conceito" required>
-                    <textarea name="significado" placeholder="Digite o significado"></textarea>
-                    <button type="submit">Adicionar termo</button>
+                <form action="/add/conteudo" method="POST" class="form-modern">
+                    <input name="titulo" placeholder="Título do conteúdo" required>
+                    <input name="materia" placeholder="Matéria">
+                    <textarea name="descricao" placeholder="Resumo, conceito ou anotação"></textarea>
+                    <button type="submit">Adicionar</button>
                 </form>
 
                 <div class="lista">
-                    {% for termo in termos %}
-                    <article class="item-card {{ termo['status'] }}">
+                    {% for item in conteudos %}
+                    <article class="item-card {{ item['status'] }}">
                         <div class="item-topo">
                             <div>
-                                <h3>{{ termo["palavra"] }}</h3>
+                                <h3>{{ item["titulo"] }}</h3>
+                                <p class="meta">{{ item["materia"] if item["materia"] else "Matéria não informada" }}</p>
                             </div>
-                            <span class="badge">{{ termo["status"] }}</span>
+                            <span class="badge">{{ item["status"] }}</span>
                         </div>
 
-                        <p class="descricao">{{ termo["significado"] if termo["significado"] else "Sem significado ainda." }}</p>
+                        <p class="descricao">{{ item["descricao"] if item["descricao"] else "Sem descrição." }}</p>
 
                         <details class="editar-box">
                             <summary>Editar</summary>
-                            <form action="/edit/termo/{{ termo['id'] }}" method="POST" class="form-modern">
-                                <input name="palavra" value="{{ termo['palavra'] }}" required>
-                                <textarea name="significado">{{ termo["significado"] }}</textarea>
+                            <form action="/edit/conteudo/{{ item['id'] }}" method="POST" class="form-modern">
+                                <input name="titulo" value="{{ item['titulo'] }}" required>
+                                <input name="materia" value="{{ item['materia'] }}">
+                                <textarea name="descricao">{{ item["descricao"] }}</textarea>
                                 <button type="submit">Salvar edição</button>
                             </form>
                         </details>
 
                         <div class="acoes">
-                            <a href="/toggle/termo/{{ termo['id'] }}" class="acao-link">
+                            <a href="/toggle/conteudo/{{ item['id'] }}" class="acao-link">
                                 <button type="button">
-                                    {% if termo["status"] == "aprendido" %}Desmarcar{% else %}Aprendi{% endif %}
+                                    {% if item["status"] == "aprendido" %}Desmarcar{% else %}Aprendi{% endif %}
                                 </button>
                             </a>
 
-                            <a href="/delete/termo/{{ termo['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir este termo?')">
+                            <a href="/delete/conteudo/{{ item['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir este conteúdo?')">
                                 <button type="button" class="delete">Excluir</button>
                             </a>
                         </div>
@@ -180,103 +204,72 @@
             </div>
         </section>
 
-        <section id="python" class="aba-conteudo">
+        <section id="questoes" class="aba-conteudo">
             <div class="painel">
                 <div class="painel-header">
-                    <h2>Prática de Python</h2>
-                    <p>Separe seus desafios entre pendentes e resolvidos.</p>
+                    <h2>Questões</h2>
+                    <p>Cadastre questões de ENEM, faculdade, vestibular, medicina, programação e mais.</p>
                 </div>
 
-                <div class="subtabs">
-                    <button class="subtab-btn active" onclick="abrirSubAba('novo-exercicio', this)">Novo exercício</button>
-                    <button class="subtab-btn" onclick="abrirSubAba('pendentes', this)">Pendentes</button>
-                    <button class="subtab-btn" onclick="abrirSubAba('resolvidos', this)">Resolvidos</button>
-                </div>
+                <form action="/add/questao" method="POST" class="form-modern">
+                    <input name="pergunta" placeholder="Pergunta ou desafio" required>
+                    <input name="materia" placeholder="Matéria">
+                    <input name="tema" placeholder="Tema (ex: genética, funções, redação, listas)">
+                    <select name="nivel">
+                        <option value="fácil">Fácil</option>
+                        <option value="médio">Médio</option>
+                        <option value="difícil">Difícil</option>
+                    </select>
+                    <textarea name="resposta" placeholder="Resposta, explicação ou resolução"></textarea>
+                    <button type="submit">Adicionar</button>
+                </form>
 
-                <div id="novo-exercicio" class="subaba active">
-                    <form action="/add/exercicio" method="POST" class="form-modern">
-                        <input name="pergunta" placeholder="Digite a pergunta ou desafio" required>
-                        <textarea name="resposta" placeholder="Digite a resposta ou explicação"></textarea>
-                        <button type="submit">Adicionar exercício</button>
-                    </form>
-                </div>
+                <div class="lista">
+                    {% for item in questoes %}
+                    <article class="item-card {{ item['status'] }}">
+                        <div class="item-topo">
+                            <div>
+                                <h3>{{ item["pergunta"] }}</h3>
+                                <p class="meta">
+                                    {{ item["materia"] if item["materia"] else "Sem matéria" }} •
+                                    {{ item["tema"] if item["tema"] else "Sem tema" }} •
+                                    {{ item["nivel"] }}
+                                </p>
+                            </div>
+                            <span class="badge">{{ item["status"] }}</span>
+                        </div>
 
-                <div id="pendentes" class="subaba">
-                    <div class="lista">
-                        {% for exercicio in exercicios %}
-                            {% if exercicio["status"] != "resolvido" %}
-                            <article class="item-card {{ exercicio['status'] }}">
-                                <div class="item-topo">
-                                    <div>
-                                        <h3>{{ exercicio["pergunta"] }}</h3>
-                                        <p class="meta">Exercício pendente</p>
-                                    </div>
-                                    <span class="badge">{{ exercicio["status"] }}</span>
-                                </div>
+                        <p class="descricao">{{ item["resposta"] if item["resposta"] else "Sem resposta cadastrada." }}</p>
 
-                                <p class="descricao">{{ exercicio["resposta"] if exercicio["resposta"] else "Sem resposta cadastrada ainda." }}</p>
+                        <details class="editar-box">
+                            <summary>Editar</summary>
+                            <form action="/edit/questao/{{ item['id'] }}" method="POST" class="form-modern">
+                                <input name="pergunta" value="{{ item['pergunta'] }}" required>
+                                <input name="materia" value="{{ item['materia'] }}">
+                                <input name="tema" value="{{ item['tema'] }}">
+                                <select name="nivel">
+                                    <option value="fácil" {% if item["nivel"] == "fácil" %}selected{% endif %}>Fácil</option>
+                                    <option value="médio" {% if item["nivel"] == "médio" %}selected{% endif %}>Médio</option>
+                                    <option value="difícil" {% if item["nivel"] == "difícil" %}selected{% endif %}>Difícil</option>
+                                </select>
+                                <textarea name="resposta">{{ item["resposta"] }}</textarea>
+                                <button type="submit">Salvar edição</button>
+                            </form>
+                        </details>
 
-                                <details class="editar-box">
-                                    <summary>Editar</summary>
-                                    <form action="/edit/exercicio/{{ exercicio['id'] }}" method="POST" class="form-modern">
-                                        <input name="pergunta" value="{{ exercicio['pergunta'] }}" required>
-                                        <textarea name="resposta">{{ exercicio["resposta"] }}</textarea>
-                                        <button type="submit">Salvar edição</button>
-                                    </form>
-                                </details>
+                        <div class="acoes">
+                            <a href="/toggle/questao/{{ item['id'] }}" class="acao-link">
+                                <button type="button">
+                                    {% if item["status"] == "resolvido" %}Desmarcar{% else %}Resolvido{% endif %}
+                                </button>
+                            </a>
 
-                                <div class="acoes">
-                                    <a href="/toggle/exercicio/{{ exercicio['id'] }}" class="acao-link">
-                                        <button type="button">Marcar como resolvido</button>
-                                    </a>
-
-                                    <a href="/delete/exercicio/{{ exercicio['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir este exercício?')">
-                                        <button type="button" class="delete">Excluir</button>
-                                    </a>
-                                </div>
-                            </article>
-                            {% endif %}
-                        {% endfor %}
-                    </div>
-                </div>
-
-                <div id="resolvidos" class="subaba">
-                    <div class="lista">
-                        {% for exercicio in exercicios %}
-                            {% if exercicio["status"] == "resolvido" %}
-                            <article class="item-card {{ exercicio['status'] }}">
-                                <div class="item-topo">
-                                    <div>
-                                        <h3>{{ exercicio["pergunta"] }}</h3>
-                                        <p class="meta">Exercício resolvido</p>
-                                    </div>
-                                    <span class="badge">{{ exercicio["status"] }}</span>
-                                </div>
-
-                                <p class="descricao">{{ exercicio["resposta"] if exercicio["resposta"] else "Sem resposta cadastrada." }}</p>
-
-                                <details class="editar-box">
-                                    <summary>Editar</summary>
-                                    <form action="/edit/exercicio/{{ exercicio['id'] }}" method="POST" class="form-modern">
-                                        <input name="pergunta" value="{{ exercicio['pergunta'] }}" required>
-                                        <textarea name="resposta">{{ exercicio["resposta"] }}</textarea>
-                                        <button type="submit">Salvar edição</button>
-                                    </form>
-                                </details>
-
-                                <div class="acoes">
-                                    <a href="/toggle/exercicio/{{ exercicio['id'] }}" class="acao-link">
-                                        <button type="button">Desmarcar</button>
-                                    </a>
-
-                                    <a href="/delete/exercicio/{{ exercicio['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir este exercício?')">
-                                        <button type="button" class="delete">Excluir</button>
-                                    </a>
-                                </div>
-                            </article>
-                            {% endif %}
-                        {% endfor %}
-                    </div>
+                            <a href="/delete/questao/{{ item['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir esta questão?')">
+                                <button type="button" class="delete">Excluir</button>
+                            </a>
+                        </div>
+                    </article>
+                    {% endfor %}
                 </div>
             </div>
         </section>
@@ -284,18 +277,18 @@
         <section id="revisao" class="aba-conteudo">
             <div class="painel">
                 <div class="painel-header">
-                    <h2>Revisão Aleatória</h2>
-                    <p>Sorteie um exercício pendente para praticar.</p>
+                    <h2>Revisão</h2>
+                    <p>Sorteie uma questão pendente para revisar.</p>
                 </div>
 
                 <div class="revisao-box">
-                    <button type="button" onclick="sortearExercicio()">Sortear exercício</button>
+                    <button type="button" onclick="sortearQuestao()">Sortear questão</button>
 
                     <div id="card-revisao" class="item-card" style="display:none; margin-top:16px;">
                         <div class="item-topo">
                             <div>
                                 <h3 id="rev-pergunta">Pergunta</h3>
-                                <p class="meta">Tente responder antes de ver a solução</p>
+                                <p class="meta" id="rev-meta">Matéria • Tema • Nível</p>
                             </div>
                         </div>
 
@@ -305,11 +298,12 @@
                 </div>
 
                 <div id="dados-revisao" style="display:none;">
-                    {% for exercicio in exercicios %}
-                        {% if exercicio["status"] != "resolvido" %}
-                        <div class="dado-exercicio"
-                             data-pergunta="{{ exercicio['pergunta'] }}"
-                             data-resposta="{{ exercicio['resposta'] if exercicio['resposta'] else 'Sem resposta cadastrada.' }}">
+                    {% for item in questoes %}
+                        {% if item["status"] != "resolvido" %}
+                        <div class="dado-questao"
+                             data-pergunta="{{ item['pergunta'] }}"
+                             data-resposta="{{ item['resposta'] if item['resposta'] else 'Sem resposta cadastrada.' }}"
+                             data-meta="{{ item['materia'] if item['materia'] else 'Sem matéria' }} • {{ item['tema'] if item['tema'] else 'Sem tema' }} • {{ item['nivel'] }}">
                         </div>
                         {% endif %}
                     {% endfor %}
@@ -331,28 +325,18 @@
             botao.classList.add('active');
         }
 
-        function abrirSubAba(id, botao) {
-            const subabas = document.querySelectorAll('.subaba');
-            subabas.forEach(subaba => subaba.classList.remove('active'));
-
-            const botoes = document.querySelectorAll('.subtab-btn');
-            botoes.forEach(btn => btn.classList.remove('active'));
-
-            document.getElementById(id).classList.add('active');
-            botao.classList.add('active');
-        }
-
-        function sortearExercicio() {
-            const itens = document.querySelectorAll('.dado-exercicio');
+        function sortearQuestao() {
+            const itens = document.querySelectorAll('.dado-questao');
 
             if (itens.length === 0) {
-                alert("Você não tem exercícios pendentes para revisar.");
+                alert("Você não tem questões pendentes para revisar.");
                 return;
             }
 
             const item = itens[Math.floor(Math.random() * itens.length)];
 
             document.getElementById("rev-pergunta").innerText = item.dataset.pergunta;
+            document.getElementById("rev-meta").innerText = item.dataset.meta;
             document.getElementById("rev-resposta").innerText = item.dataset.resposta;
             document.getElementById("rev-resposta").style.display = "none";
             document.getElementById("card-revisao").style.display = "block";
@@ -367,22 +351,22 @@
         new Chart(ctx, {
             type: "bar",
             data: {
-                labels: ["Tarefas", "Termos", "Exercícios"],
+                labels: ["Planejamento", "Conteúdos", "Questões"],
                 datasets: [
                     {
                         label: "Concluídos",
                         data: [
-                            {{ resumo_status["tarefas_concluidas"] }},
-                            {{ resumo_status["termos_aprendidos"] }},
-                            {{ resumo_status["exercicios_resolvidos"] }}
+                            {{ resumo_status["planejamento_concluidos"] }},
+                            {{ resumo_status["conteudos_aprendidos"] }},
+                            {{ resumo_status["questoes_resolvidas"] }}
                         ]
                     },
                     {
                         label: "Pendentes",
                         data: [
-                            {{ resumo_status["tarefas_pendentes"] }},
-                            {{ resumo_status["termos_pendentes"] }},
-                            {{ resumo_status["exercicios_pendentes"] }}
+                            {{ resumo_status["planejamento_pendentes"] }},
+                            {{ resumo_status["conteudos_pendentes"] }},
+                            {{ resumo_status["questoes_pendentes"] }}
                         ]
                     }
                 ]
