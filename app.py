@@ -11,8 +11,10 @@ BANCO = "studytrack.db"
 
 
 def conectar():
-    conn = sqlite3.connect(BANCO)
+    conn = sqlite3.connect(BANCO, timeout=10)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
     return conn
 
 
@@ -139,41 +141,48 @@ def usuario_logado():
 
 def registrar_estudo(usuario_id):
     hoje = datetime.today().strftime("%Y-%m-%d")
-    conn = conectar()
-    cur = conn.cursor()
-    cur.execute(
-        "INSERT OR IGNORE INTO estudos (usuario_id, data) VALUES (?, ?)",
-        (usuario_id, hoje)
-    )
-    conn.commit()
-    conn.close()
+
+    try:
+        conn = conectar()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT OR IGNORE INTO estudos (usuario_id, data) VALUES (?, ?)",
+            (usuario_id, hoje)
+        )
+        conn.commit()
+        conn.close()
+    except sqlite3.OperationalError:
+        pass
 
 
 def calcular_streak(usuario_id):
-    conn = conectar()
-    cur = conn.cursor()
-    cur.execute(
-        "SELECT data FROM estudos WHERE usuario_id = ? ORDER BY data DESC",
-        (usuario_id,)
-    )
-    linhas = cur.fetchall()
-    conn.close()
+    try:
+        conn = conectar()
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT data FROM estudos WHERE usuario_id = ? ORDER BY data DESC",
+            (usuario_id,)
+        )
+        linhas = cur.fetchall()
+        conn.close()
 
-    if not linhas:
+        if not linhas:
+            return 0
+
+        datas = [datetime.strptime(linha["data"], "%Y-%m-%d").date() for linha in linhas]
+        datas_set = set(datas)
+
+        hoje = datetime.today().date()
+        streak = 0
+        dia = hoje
+
+        while dia in datas_set:
+            streak += 1
+            dia -= timedelta(days=1)
+
+        return streak
+    except sqlite3.OperationalError:
         return 0
-
-    datas = [datetime.strptime(linha["data"], "%Y-%m-%d").date() for linha in linhas]
-    datas_set = set(datas)
-
-    hoje = datetime.today().date()
-    streak = 0
-    dia = hoje
-
-    while dia in datas_set:
-        streak += 1
-        dia -= timedelta(days=1)
-
-    return streak
 
 
 def data_hoje_str():
@@ -199,7 +208,11 @@ def index():
         return redirect(url_for("login"))
 
     usuario_id = session["usuario_id"]
-    registrar_estudo(usuario_id)
+
+    try:
+        registrar_estudo(usuario_id)
+    except Exception:
+        pass
 
     busca = request.args.get("busca", "").strip().lower()
     filtro = request.args.get("filtro", "todos")
