@@ -205,6 +205,14 @@ def dashboard():
     cur.execute("SELECT * FROM usuarios WHERE id = ?", (usuario_id,))
     usuario = cur.fetchone()
 
+    if not usuario:
+        session.clear()
+        conn.close()
+        return redirect(url_for("login"))
+
+    if "nome" not in session:
+        session["nome"] = usuario["nome"]
+
     cur.execute("SELECT * FROM tarefas WHERE usuario_id = ? ORDER BY id DESC", (usuario_id,))
     tarefas = cur.fetchall()
 
@@ -249,7 +257,7 @@ def dashboard():
 
     return render_template(
         "index.html",
-        nome_usuario=session["nome"],
+        nome_usuario=session.get("nome", "Usuário"),
         secao=secao,
         perfil_estudo=usuario["perfil_estudo"] if usuario else "Personalizado",
         perfil_descricao=perfil_descricao(usuario["perfil_estudo"] if usuario else "Personalizado"),
