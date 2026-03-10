@@ -450,8 +450,7 @@ def delete_exercicio(item_id):
     conn.close()
     return redirect(url_for("index"))
 
+criar_banco()
 
 if __name__ == "__main__":
-    criar_banco()
     app.run(debug=True)
-    
