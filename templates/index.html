@@ -14,7 +14,7 @@
             <p class="mini-tag">STUDYTRACK</p>
             <h1>Olá, {{ nome_usuario }} 👋</h1>
             <p class="hero-sub">
-                Um painel de estudos para faculdade, ENEM, vestibular, medicina, programação e estudo pessoal.
+                Seu painel de estudos para faculdade, ENEM, vestibular, medicina, programação e estudo pessoal.
             </p>
             <a href="/logout" class="logout-link">Sair</a>
         </div>
@@ -35,17 +35,64 @@
             <span class="card-label">Questões resolvidas</span>
             <h2>{{ progresso["questoes"] }}/{{ total_questoes }}</h2>
         </div>
+
+        <div class="card">
+            <span class="card-label">Metas diárias concluídas</span>
+            <h2>{{ progresso["metas"] }}/{{ total_metas }}</h2>
+        </div>
     </section>
 
     <main class="app-shell">
 
+        <section class="painel painel-grid" style="margin-bottom: 18px;">
+            <div>
+                <div class="painel-header">
+                    <h2>Dashboard</h2>
+                    <p>Visão geral do seu progresso.</p>
+                </div>
+                <div class="grafico-box">
+                    <canvas id="graficoStatus"></canvas>
+                </div>
+            </div>
+
+            <div>
+                <div class="painel-header">
+                    <h2>Estatísticas por matéria</h2>
+                    <p>Veja onde está concentrado seu estudo.</p>
+                </div>
+                <div class="stats-lista">
+                    {% if estatisticas_materia %}
+                        {% for materia, total in estatisticas_materia.items() %}
+                        <div class="stat-item">
+                            <span>{{ materia }}</span>
+                            <strong>{{ total }}</strong>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="descricao">Ainda não há estatísticas por matéria.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+
         <section class="painel" style="margin-bottom: 18px;">
             <div class="painel-header">
-                <h2>Dashboard</h2>
-                <p>Visão geral do seu progresso.</p>
+                <h2>Hoje</h2>
+                <p>O que merece sua atenção agora.</p>
             </div>
-            <div class="grafico-box">
-                <canvas id="graficoStatus"></canvas>
+
+            <div class="hoje-lista">
+                {% if hoje %}
+                    {% for item in hoje %}
+                    <article class="mini-card prioridade-{{ item['prioridade'] }}">
+                        <h3>{{ item["titulo"] }}</h3>
+                        <p>{{ item["materia"] if item["materia"] else "Sem matéria" }}</p>
+                        <span>Prazo: {{ item["prazo"] if item["prazo"] else "Sem prazo" }}</span>
+                    </article>
+                    {% endfor %}
+                {% else %}
+                    <p class="descricao">Nenhum item pendente por enquanto.</p>
+                {% endif %}
             </div>
         </section>
 
@@ -81,6 +128,7 @@
             <button class="tab-btn active" onclick="abrirAba('planejamento', this)">Planejamento</button>
             <button class="tab-btn" onclick="abrirAba('conteudos', this)">Conteúdos</button>
             <button class="tab-btn" onclick="abrirAba('questoes', this)">Questões</button>
+            <button class="tab-btn" onclick="abrirAba('metas', this)">Metas diárias</button>
             <button class="tab-btn" onclick="abrirAba('revisao', this)">Revisão</button>
         </section>
 
@@ -105,7 +153,7 @@
 
                 <div class="lista">
                     {% for item in planejamentos %}
-                    <article class="item-card {{ item['status'] }}">
+                    <article class="item-card {{ item['status'] }} prioridade-{{ item['prioridade'] }}">
                         <div class="item-topo">
                             <div>
                                 <h3>{{ item["titulo"] }}</h3>
@@ -214,7 +262,7 @@
                 <form action="/add/questao" method="POST" class="form-modern">
                     <input name="pergunta" placeholder="Pergunta ou desafio" required>
                     <input name="materia" placeholder="Matéria">
-                    <input name="tema" placeholder="Tema (ex: genética, funções, redação, listas)">
+                    <input name="tema" placeholder="Tema">
                     <select name="nivel">
                         <option value="fácil">Fácil</option>
                         <option value="médio">Médio</option>
@@ -265,6 +313,47 @@
                             </a>
 
                             <a href="/delete/questao/{{ item['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir esta questão?')">
+                                <button type="button" class="delete">Excluir</button>
+                            </a>
+                        </div>
+                    </article>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <section id="metas" class="aba-conteudo">
+            <div class="painel">
+                <div class="painel-header">
+                    <h2>Metas diárias</h2>
+                    <p>Defina pequenas metas para hoje.</p>
+                </div>
+
+                <form action="/add/meta" method="POST" class="form-modern">
+                    <input name="titulo" placeholder="Ex: fazer 10 questões de química" required>
+                    <input name="materia" placeholder="Matéria">
+                    <button type="submit">Adicionar</button>
+                </form>
+
+                <div class="lista">
+                    {% for item in metas %}
+                    <article class="item-card {{ item['status'] }}">
+                        <div class="item-topo">
+                            <div>
+                                <h3>{{ item["titulo"] }}</h3>
+                                <p class="meta">{{ item["materia"] if item["materia"] else "Sem matéria" }}</p>
+                            </div>
+                            <span class="badge">{{ item["status"] }}</span>
+                        </div>
+
+                        <div class="acoes">
+                            <a href="/toggle/meta/{{ item['id'] }}" class="acao-link">
+                                <button type="button">
+                                    {% if item["status"] == "concluido" %}Desmarcar{% else %}Concluir{% endif %}
+                                </button>
+                            </a>
+
+                            <a href="/delete/meta/{{ item['id'] }}" class="acao-link" onclick="return confirm('Tem certeza que deseja excluir esta meta?')">
                                 <button type="button" class="delete">Excluir</button>
                             </a>
                         </div>
