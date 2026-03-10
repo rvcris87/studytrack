@@ -18,8 +18,9 @@ def conectar():
 
 def coluna_existe(cur, tabela, coluna):
     cur.execute(f"PRAGMA table_info({tabela})")
-    colunas = [linha[1] for linha in cur.fetchall()]
-    return coluna in colunas
+    colunas = cur.fetchall()
+    nomes = [c["name"] if "name" in c.keys() else c[1] for c in colunas]
+    return coluna in nomes
 
 
 def criar_banco():
@@ -184,10 +185,8 @@ def calcular_proxima_revisao(status_atual):
 
     if status_atual == "novo":
         return hoje.strftime("%Y-%m-%d"), "revisando"
-
     if status_atual == "revisando":
         return (hoje + timedelta(days=2)).strftime("%Y-%m-%d"), "aprender_hoje"
-
     if status_atual == "aprender_hoje":
         return (hoje + timedelta(days=7)).strftime("%Y-%m-%d"), "aprendido"
 
@@ -302,10 +301,7 @@ def index():
     hoje = datetime.today().date()
     for i in range(7):
         dia = hoje + timedelta(days=i)
-        itens_dia = [
-            p for p in planejamentos
-            if p["prazo"] == dia.strftime("%Y-%m-%d")
-        ]
+        itens_dia = [p for p in planejamentos if p["prazo"] == dia.strftime("%Y-%m-%d")]
         semana.append({
             "data": dia.strftime("%Y-%m-%d"),
             "rotulo": dia.strftime("%d/%m"),
@@ -317,7 +313,7 @@ def index():
     return render_template(
         "index.html",
         nome_usuario=session["usuario_nome"],
-        perfil_estudo=usuario["perfil_estudo"] if usuario and usuario["perfil_estudo"] else "Personalizado",
+        perfil_estudo=usuario["perfil_estudo"] if usuario and "perfil_estudo" in usuario.keys() and usuario["perfil_estudo"] else "Personalizado",
         planejamentos=planejamentos_filtrados,
         conteudos=conteudos_filtrados,
         questoes=questoes_filtradas,
@@ -377,7 +373,7 @@ def cadastro():
     nome = request.form["nome"].strip()
     email = request.form["email"].strip()
     senha = request.form["senha"].strip()
-    perfil_estudo = request.form["perfil_estudo"].strip()
+    perfil_estudo = request.form.get("perfil_estudo", "Personalizado").strip()
 
     senha_hash = generate_password_hash(senha)
 
@@ -401,27 +397,15 @@ def logout():
     return redirect(url_for("login"))
 
 
-# PLANEJAMENTO
 @app.route("/add/planejamento", methods=["POST"])
 def add_planejamento():
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        """
-        INSERT INTO planejamentos (usuario_id, titulo, materia, prazo, prioridade, status)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (
-            session["usuario_id"],
-            request.form["titulo"],
-            request.form["materia"],
-            request.form["prazo"],
-            request.form["prioridade"],
-            "pendente",
-        )
+        "INSERT INTO planejamentos (usuario_id, titulo, materia, prazo, prioridade, status) VALUES (?, ?, ?, ?, ?, ?)",
+        (session["usuario_id"], request.form["titulo"], request.form["materia"], request.form["prazo"], request.form["prioridade"], "pendente")
     )
     conn.commit()
     conn.close()
@@ -432,20 +416,14 @@ def add_planejamento():
 def toggle_planejamento(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("SELECT status FROM planejamentos WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
-
     if item:
         novo_status = "concluido" if item["status"] == "pendente" else "pendente"
-        cur.execute(
-            "UPDATE planejamentos SET status = ? WHERE id = ? AND usuario_id = ?",
-            (novo_status, item_id, session["usuario_id"])
-        )
+        cur.execute("UPDATE planejamentos SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
-
     conn.close()
     return redirect(url_for("index"))
 
@@ -454,23 +432,11 @@ def toggle_planejamento(item_id):
 def edit_planejamento(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        """
-        UPDATE planejamentos
-        SET titulo = ?, materia = ?, prazo = ?, prioridade = ?
-        WHERE id = ? AND usuario_id = ?
-        """,
-        (
-            request.form["titulo"],
-            request.form["materia"],
-            request.form["prazo"],
-            request.form["prioridade"],
-            item_id,
-            session["usuario_id"]
-        )
+        "UPDATE planejamentos SET titulo = ?, materia = ?, prazo = ?, prioridade = ? WHERE id = ? AND usuario_id = ?",
+        (request.form["titulo"], request.form["materia"], request.form["prazo"], request.form["prioridade"], item_id, session["usuario_id"])
     )
     conn.commit()
     conn.close()
@@ -481,7 +447,6 @@ def edit_planejamento(item_id):
 def delete_planejamento(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("DELETE FROM planejamentos WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
@@ -490,26 +455,15 @@ def delete_planejamento(item_id):
     return redirect(url_for("index"))
 
 
-# CONTEÚDOS
 @app.route("/add/conteudo", methods=["POST"])
 def add_conteudo():
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        """
-        INSERT INTO conteudos (usuario_id, titulo, materia, descricao, status)
-        VALUES (?, ?, ?, ?, ?)
-        """,
-        (
-            session["usuario_id"],
-            request.form["titulo"],
-            request.form["materia"],
-            request.form["descricao"],
-            "pendente",
-        )
+        "INSERT INTO conteudos (usuario_id, titulo, materia, descricao, status) VALUES (?, ?, ?, ?, ?)",
+        (session["usuario_id"], request.form["titulo"], request.form["materia"], request.form["descricao"], "pendente")
     )
     conn.commit()
     conn.close()
@@ -520,20 +474,14 @@ def add_conteudo():
 def toggle_conteudo(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("SELECT status FROM conteudos WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
-
     if item:
         novo_status = "aprendido" if item["status"] == "pendente" else "pendente"
-        cur.execute(
-            "UPDATE conteudos SET status = ? WHERE id = ? AND usuario_id = ?",
-            (novo_status, item_id, session["usuario_id"])
-        )
+        cur.execute("UPDATE conteudos SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
-
     conn.close()
     return redirect(url_for("index"))
 
@@ -542,22 +490,11 @@ def toggle_conteudo(item_id):
 def edit_conteudo(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        """
-        UPDATE conteudos
-        SET titulo = ?, materia = ?, descricao = ?
-        WHERE id = ? AND usuario_id = ?
-        """,
-        (
-            request.form["titulo"],
-            request.form["materia"],
-            request.form["descricao"],
-            item_id,
-            session["usuario_id"]
-        )
+        "UPDATE conteudos SET titulo = ?, materia = ?, descricao = ? WHERE id = ? AND usuario_id = ?",
+        (request.form["titulo"], request.form["materia"], request.form["descricao"], item_id, session["usuario_id"])
     )
     conn.commit()
     conn.close()
@@ -568,7 +505,6 @@ def edit_conteudo(item_id):
 def delete_conteudo(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("DELETE FROM conteudos WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
@@ -577,28 +513,15 @@ def delete_conteudo(item_id):
     return redirect(url_for("index"))
 
 
-# QUESTÕES
 @app.route("/add/questao", methods=["POST"])
 def add_questao():
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        """
-        INSERT INTO questoes (usuario_id, pergunta, resposta, materia, tema, nivel, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            session["usuario_id"],
-            request.form["pergunta"],
-            request.form["resposta"],
-            request.form["materia"],
-            request.form["tema"],
-            request.form["nivel"],
-            "pendente",
-        )
+        "INSERT INTO questoes (usuario_id, pergunta, resposta, materia, tema, nivel, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (session["usuario_id"], request.form["pergunta"], request.form["resposta"], request.form["materia"], request.form["tema"], request.form["nivel"], "pendente")
     )
     conn.commit()
     conn.close()
@@ -609,20 +532,14 @@ def add_questao():
 def toggle_questao(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("SELECT status FROM questoes WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
-
     if item:
         novo_status = "resolvido" if item["status"] == "pendente" else "pendente"
-        cur.execute(
-            "UPDATE questoes SET status = ? WHERE id = ? AND usuario_id = ?",
-            (novo_status, item_id, session["usuario_id"])
-        )
+        cur.execute("UPDATE questoes SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
-
     conn.close()
     return redirect(url_for("index"))
 
@@ -631,24 +548,11 @@ def toggle_questao(item_id):
 def edit_questao(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        """
-        UPDATE questoes
-        SET pergunta = ?, resposta = ?, materia = ?, tema = ?, nivel = ?
-        WHERE id = ? AND usuario_id = ?
-        """,
-        (
-            request.form["pergunta"],
-            request.form["resposta"],
-            request.form["materia"],
-            request.form["tema"],
-            request.form["nivel"],
-            item_id,
-            session["usuario_id"]
-        )
+        "UPDATE questoes SET pergunta = ?, resposta = ?, materia = ?, tema = ?, nivel = ? WHERE id = ? AND usuario_id = ?",
+        (request.form["pergunta"], request.form["resposta"], request.form["materia"], request.form["tema"], request.form["nivel"], item_id, session["usuario_id"])
     )
     conn.commit()
     conn.close()
@@ -659,7 +563,6 @@ def edit_questao(item_id):
 def delete_questao(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("DELETE FROM questoes WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
@@ -668,22 +571,15 @@ def delete_questao(item_id):
     return redirect(url_for("index"))
 
 
-# METAS DIÁRIAS
 @app.route("/add/meta", methods=["POST"])
 def add_meta():
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO metas_diarias (usuario_id, titulo, materia, status) VALUES (?, ?, ?, ?)",
-        (
-            session["usuario_id"],
-            request.form["titulo"],
-            request.form["materia"],
-            "pendente",
-        )
+        (session["usuario_id"], request.form["titulo"], request.form["materia"], "pendente")
     )
     conn.commit()
     conn.close()
@@ -694,20 +590,14 @@ def add_meta():
 def toggle_meta(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("SELECT status FROM metas_diarias WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
-
     if item:
         novo_status = "concluido" if item["status"] == "pendente" else "pendente"
-        cur.execute(
-            "UPDATE metas_diarias SET status = ? WHERE id = ? AND usuario_id = ?",
-            (novo_status, item_id, session["usuario_id"])
-        )
+        cur.execute("UPDATE metas_diarias SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
-
     conn.close()
     return redirect(url_for("index"))
 
@@ -716,7 +606,6 @@ def toggle_meta(item_id):
 def delete_meta(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("DELETE FROM metas_diarias WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
@@ -725,22 +614,15 @@ def delete_meta(item_id):
     return redirect(url_for("index"))
 
 
-# METAS SEMANAIS
 @app.route("/add/meta-semanal", methods=["POST"])
 def add_meta_semanal():
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO metas_semanais (usuario_id, titulo, materia, status) VALUES (?, ?, ?, ?)",
-        (
-            session["usuario_id"],
-            request.form["titulo"],
-            request.form["materia"],
-            "pendente",
-        )
+        (session["usuario_id"], request.form["titulo"], request.form["materia"], "pendente")
     )
     conn.commit()
     conn.close()
@@ -751,20 +633,14 @@ def add_meta_semanal():
 def toggle_meta_semanal(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("SELECT status FROM metas_semanais WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
-
     if item:
         novo_status = "concluido" if item["status"] == "pendente" else "pendente"
-        cur.execute(
-            "UPDATE metas_semanais SET status = ? WHERE id = ? AND usuario_id = ?",
-            (novo_status, item_id, session["usuario_id"])
-        )
+        cur.execute("UPDATE metas_semanais SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
-
     conn.close()
     return redirect(url_for("index"))
 
@@ -773,7 +649,6 @@ def toggle_meta_semanal(item_id):
 def delete_meta_semanal(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("DELETE FROM metas_semanais WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
@@ -782,29 +657,16 @@ def delete_meta_semanal(item_id):
     return redirect(url_for("index"))
 
 
-# FLASHCARDS
 @app.route("/add/flashcard", methods=["POST"])
 def add_flashcard():
     if not usuario_logado():
         return redirect(url_for("login"))
-
     hoje = datetime.today().strftime("%Y-%m-%d")
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute(
-        """
-        INSERT INTO flashcards (usuario_id, frente, verso, materia, status, proxima_revisao)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (
-            session["usuario_id"],
-            request.form["frente"],
-            request.form["verso"],
-            request.form["materia"],
-            "novo",
-            hoje
-        )
+        "INSERT INTO flashcards (usuario_id, frente, verso, materia, status, proxima_revisao) VALUES (?, ?, ?, ?, ?, ?)",
+        (session["usuario_id"], request.form["frente"], request.form["verso"], request.form["materia"], "novo", hoje)
     )
     conn.commit()
     conn.close()
@@ -815,12 +677,10 @@ def add_flashcard():
 def toggle_flashcard(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("SELECT status FROM flashcards WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
     item = cur.fetchone()
-
     if item:
         proxima_data, novo_status = calcular_proxima_revisao(item["status"])
         cur.execute(
@@ -828,7 +688,6 @@ def toggle_flashcard(item_id):
             (novo_status, proxima_data, item_id, session["usuario_id"])
         )
         conn.commit()
-
     conn.close()
     return redirect(url_for("index"))
 
@@ -837,7 +696,6 @@ def toggle_flashcard(item_id):
 def delete_flashcard(item_id):
     if not usuario_logado():
         return redirect(url_for("login"))
-
     conn = conectar()
     cur = conn.cursor()
     cur.execute("DELETE FROM flashcards WHERE id = ? AND usuario_id = ?", (item_id, session["usuario_id"]))
