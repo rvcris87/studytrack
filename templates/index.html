@@ -46,9 +46,47 @@
 
                 <div class="header-badges">
                     <span class="hero-badge">🔥 {{ streak }} dias</span>
-                    <span class="hero-badge">🧠 {{ revisoes_hoje|length }} revisões</span>
+                    <span class="hero-badge">🧠 {{ revisoes_hoje|length }} revisões hoje</span>
                 </div>
             </header>
+
+            <section class="painel" style="margin-bottom: 18px;">
+                <div class="painel-header">
+                    <h2>Busca e filtros</h2>
+                    <p>Encontre itens mais rápido no seu painel.</p>
+                </div>
+
+                <form method="GET" action="/app" class="form-modern form-filtros">
+                    <input type="hidden" name="secao" value="{{ secao }}">
+
+                    <input type="text" name="busca" placeholder="Buscar por título, tema, descrição..." value="{{ busca }}">
+
+                    <select name="materia">
+                        <option value="todas" {% if materia_filtro == "todas" %}selected{% endif %}>Todas as matérias</option>
+                        {% for materia in materias %}
+                        <option value="{{ materia }}" {% if materia_filtro == materia %}selected{% endif %}>{{ materia }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="prioridade">
+                        <option value="todas" {% if prioridade_filtro == "todas" %}selected{% endif %}>Todas prioridades</option>
+                        <option value="alta" {% if prioridade_filtro == "alta" %}selected{% endif %}>Alta</option>
+                        <option value="média" {% if prioridade_filtro == "média" %}selected{% endif %}>Média</option>
+                        <option value="baixa" {% if prioridade_filtro == "baixa" %}selected{% endif %}>Baixa</option>
+                    </select>
+
+                    <select name="status">
+                        <option value="todos" {% if status_filtro == "todos" %}selected{% endif %}>Todos os status</option>
+                        <option value="pendente" {% if status_filtro == "pendente" %}selected{% endif %}>Pendente</option>
+                        <option value="concluido" {% if status_filtro == "concluido" %}selected{% endif %}>Concluído</option>
+                        <option value="aprendido" {% if status_filtro == "aprendido" %}selected{% endif %}>Aprendido</option>
+                        <option value="resolvido" {% if status_filtro == "resolvido" %}selected{% endif %}>Resolvido</option>
+                        <option value="novo" {% if status_filtro == "novo" %}selected{% endif %}>Novo</option>
+                    </select>
+
+                    <button type="submit">Aplicar</button>
+                </form>
+            </section>
 
             {% if secao == "dashboard" %}
             <section class="cards cards-4">
@@ -68,16 +106,16 @@
                 </div>
 
                 <div class="card">
-                    <span class="card-label">Flashcards</span>
+                    <span class="card-label">Flashcards aprendidos</span>
                     <h2>{{ progresso["flashcards"] }}/{{ total_flashcards }}</h2>
                 </div>
             </section>
 
-            <section class="painel painel-grid" style="margin-top: 18px;">
+            <section class="painel painel-grid" style="margin-top: 18px; margin-bottom: 18px;">
                 <div>
                     <div class="painel-header">
                         <h2>Progresso geral</h2>
-                        <p>Resumo visual da sua evolução.</p>
+                        <p>Resumo visual da evolução.</p>
                     </div>
                     <div class="grafico-box">
                         <canvas id="graficoStatus"></canvas>
@@ -86,21 +124,102 @@
 
                 <div>
                     <div class="painel-header">
-                        <h2>Distribuição por matéria</h2>
-                        <p>Onde seu estudo está concentrado.</p>
+                        <h2>Metas da semana</h2>
+                        <p>{{ metas_semanais_concluidas }} de {{ metas_semanais_total }} concluídas</p>
                     </div>
 
-                    <div class="stats-lista">
-                        {% if estatisticas_materia %}
-                            {% for materia, total in estatisticas_materia.items() %}
+                    <div class="meta-semana-box">
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: {{ percentual_metas_semanais }}%;"></div>
+                        </div>
+                        <strong>{{ percentual_metas_semanais }}%</strong>
+                    </div>
+
+                    <div class="stats-lista" style="margin-top: 16px;">
+                        {% if metas_semanais %}
+                            {% for item in metas_semanais[:4] %}
                             <div class="stat-item">
-                                <span>{{ materia }}</span>
-                                <strong>{{ total }}</strong>
+                                <span>{{ item["titulo"] }}</span>
+                                <strong>{{ item["status"] }}</strong>
                             </div>
                             {% endfor %}
                         {% else %}
-                            <p class="descricao">Ainda não há dados.</p>
+                            <p class="descricao">Nenhuma meta semanal cadastrada.</p>
                         {% endif %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="painel painel-grid" style="margin-bottom: 18px;">
+                <div>
+                    <div class="painel-header">
+                        <h2>Atividade semanal</h2>
+                        <p>Itens criados nos últimos 7 dias.</p>
+                    </div>
+                    <div class="grafico-box">
+                        <canvas id="graficoSemana"></canvas>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="painel-header">
+                        <h2>Atividade mensal</h2>
+                        <p>Movimento dos últimos 30 dias.</p>
+                    </div>
+                    <div class="grafico-box">
+                        <canvas id="graficoMes"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <section class="painel painel-grid">
+                <div>
+                    <div class="painel-header">
+                        <h2>Sequência de estudos</h2>
+                        <p>Sugestão automática do que estudar agora.</p>
+                    </div>
+
+                    <div class="sequencia-grid">
+                        {% if sequencia_estudos %}
+                            {% for item in sequencia_estudos %}
+                            <article class="mini-card">
+                                <span class="mini-tag-card">{{ item["tipo"] }}</span>
+                                <h3>{{ item["titulo"] }}</h3>
+                                <p>{{ item["materia"] }}</p>
+                                <small>{{ item["extra"] }}</small>
+                            </article>
+                            {% endfor %}
+                        {% else %}
+                            <p class="descricao">Sem itens pendentes para sugerir.</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div>
+                    <div class="painel-header">
+                        <h2>Calendário semanal</h2>
+                        <p>Próximos 7 dias de tarefas.</p>
+                    </div>
+
+                    <div class="calendario-grid">
+                        {% for dia in calendario_semana %}
+                        <div class="dia-card">
+                            <div class="dia-topo">
+                                <strong>{{ dia["rotulo"] }}</strong>
+                                <span>{{ dia["nome"] }}</span>
+                            </div>
+
+                            {% if dia["itens"] %}
+                                {% for item in dia["itens"] %}
+                                <div class="dia-item prioridade-{{ item['prioridade'] }}">
+                                    {{ item["titulo"] }}
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="dia-vazio">Sem tarefas</div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
                     </div>
                 </div>
             </section>
@@ -144,9 +263,43 @@
                                 </div>
                                 <span class="badge">{{ item["status"] }}</span>
                             </div>
+
                             <p class="descricao">
                                 Prazo: {{ item["prazo"] if item["prazo"] else "Sem prazo" }} • Prioridade: {{ item["prioridade"] }}
                             </p>
+
+                            <details class="editar-box">
+                                <summary>Editar</summary>
+                                <form action="/editar_tarefa/{{ item['id'] }}" method="POST" class="form-modern">
+                                    <input name="titulo" value="{{ item['titulo'] }}" required>
+
+                                    <select name="materia">
+                                        {% for materia in materias %}
+                                        <option value="{{ materia }}" {% if item["materia"] == materia %}selected{% endif %}>{{ materia }}</option>
+                                        {% endfor %}
+                                    </select>
+
+                                    <input type="date" name="prazo" value="{{ item['prazo'] }}">
+
+                                    <select name="prioridade">
+                                        <option value="baixa" {% if item["prioridade"] == "baixa" %}selected{% endif %}>Baixa</option>
+                                        <option value="média" {% if item["prioridade"] == "média" %}selected{% endif %}>Média</option>
+                                        <option value="alta" {% if item["prioridade"] == "alta" %}selected{% endif %}>Alta</option>
+                                    </select>
+
+                                    <button type="submit">Salvar edição</button>
+                                </form>
+                            </details>
+
+                            <div class="acoes">
+                                <a href="/toggle_tarefa/{{ item['id'] }}" class="ghost-link">
+                                    {% if item["status"] == "concluido" %}Desmarcar{% else %}Concluir{% endif %}
+                                </a>
+
+                                <a href="/excluir_tarefa/{{ item['id'] }}" class="ghost-link" onclick="return confirm('Tem certeza que deseja excluir esta tarefa?')">
+                                    Excluir
+                                </a>
+                            </div>
                         </article>
                         {% endfor %}
                     {% else %}
@@ -187,7 +340,34 @@
                                 </div>
                                 <span class="badge">{{ item["status"] }}</span>
                             </div>
+
                             <p class="descricao">{{ item["descricao"] if item["descricao"] else "Sem descrição." }}</p>
+
+                            <details class="editar-box">
+                                <summary>Editar</summary>
+                                <form action="/editar_conteudo/{{ item['id'] }}" method="POST" class="form-modern">
+                                    <input name="titulo" value="{{ item['titulo'] }}" required>
+
+                                    <select name="materia">
+                                        {% for materia in materias %}
+                                        <option value="{{ materia }}" {% if item["materia"] == materia %}selected{% endif %}>{{ materia }}</option>
+                                        {% endfor %}
+                                    </select>
+
+                                    <textarea name="descricao">{{ item["descricao"] }}</textarea>
+                                    <button type="submit">Salvar edição</button>
+                                </form>
+                            </details>
+
+                            <div class="acoes">
+                                <a href="/toggle_conteudo/{{ item['id'] }}" class="ghost-link">
+                                    {% if item["status"] == "aprendido" %}Desmarcar{% else %}Aprendido{% endif %}
+                                </a>
+
+                                <a href="/excluir_conteudo/{{ item['id'] }}" class="ghost-link" onclick="return confirm('Tem certeza que deseja excluir este conteúdo?')">
+                                    Excluir
+                                </a>
+                            </div>
                         </article>
                         {% endfor %}
                     {% else %}
@@ -240,7 +420,42 @@
                                 </div>
                                 <span class="badge">{{ item["status"] }}</span>
                             </div>
+
                             <p class="descricao">{{ item["resposta"] if item["resposta"] else "Sem resposta." }}</p>
+
+                            <details class="editar-box">
+                                <summary>Editar</summary>
+                                <form action="/editar_questao/{{ item['id'] }}" method="POST" class="form-modern">
+                                    <input name="pergunta" value="{{ item['pergunta'] }}" required>
+
+                                    <select name="materia">
+                                        {% for materia in materias %}
+                                        <option value="{{ materia }}" {% if item["materia"] == materia %}selected{% endif %}>{{ materia }}</option>
+                                        {% endfor %}
+                                    </select>
+
+                                    <input name="tema" value="{{ item['tema'] if item['tema'] else '' }}">
+
+                                    <select name="nivel">
+                                        <option value="fácil" {% if item["nivel"] == "fácil" %}selected{% endif %}>Fácil</option>
+                                        <option value="médio" {% if item["nivel"] == "médio" %}selected{% endif %}>Médio</option>
+                                        <option value="difícil" {% if item["nivel"] == "difícil" %}selected{% endif %}>Difícil</option>
+                                    </select>
+
+                                    <textarea name="resposta">{{ item["resposta"] if item["resposta"] else "" }}</textarea>
+                                    <button type="submit">Salvar edição</button>
+                                </form>
+                            </details>
+
+                            <div class="acoes">
+                                <a href="/toggle_questao/{{ item['id'] }}" class="ghost-link">
+                                    {% if item["status"] == "resolvido" %}Desmarcar{% else %}Resolvida{% endif %}
+                                </a>
+
+                                <a href="/excluir_questao/{{ item['id'] }}" class="ghost-link" onclick="return confirm('Tem certeza que deseja excluir esta questão?')">
+                                    Excluir
+                                </a>
+                            </div>
                         </article>
                         {% endfor %}
                     {% else %}
@@ -281,6 +496,31 @@
                                     </div>
                                     <span class="badge">{{ item["status"] }}</span>
                                 </div>
+
+                                <details class="editar-box">
+                                    <summary>Editar</summary>
+                                    <form action="/editar_meta/{{ item['id'] }}" method="POST" class="form-modern">
+                                        <input name="titulo" value="{{ item['titulo'] }}" required>
+
+                                        <select name="materia">
+                                            {% for materia in materias %}
+                                            <option value="{{ materia }}" {% if item["materia"] == materia %}selected{% endif %}>{{ materia }}</option>
+                                            {% endfor %}
+                                        </select>
+
+                                        <button type="submit">Salvar edição</button>
+                                    </form>
+                                </details>
+
+                                <div class="acoes">
+                                    <a href="/toggle_meta/{{ item['id'] }}" class="ghost-link">
+                                        {% if item["status"] == "concluido" %}Desmarcar{% else %}Concluir{% endif %}
+                                    </a>
+
+                                    <a href="/excluir_meta/{{ item['id'] }}" class="ghost-link" onclick="return confirm('Tem certeza que deseja excluir esta meta diária?')">
+                                        Excluir
+                                    </a>
+                                </div>
                             </article>
                             {% endfor %}
                         {% else %}
@@ -318,6 +558,31 @@
                                     </div>
                                     <span class="badge">{{ item["status"] }}</span>
                                 </div>
+
+                                <details class="editar-box">
+                                    <summary>Editar</summary>
+                                    <form action="/editar_meta/{{ item['id'] }}" method="POST" class="form-modern">
+                                        <input name="titulo" value="{{ item['titulo'] }}" required>
+
+                                        <select name="materia">
+                                            {% for materia in materias %}
+                                            <option value="{{ materia }}" {% if item["materia"] == materia %}selected{% endif %}>{{ materia }}</option>
+                                            {% endfor %}
+                                        </select>
+
+                                        <button type="submit">Salvar edição</button>
+                                    </form>
+                                </details>
+
+                                <div class="acoes">
+                                    <a href="/toggle_meta/{{ item['id'] }}" class="ghost-link">
+                                        {% if item["status"] == "concluido" %}Desmarcar{% else %}Concluir{% endif %}
+                                    </a>
+
+                                    <a href="/excluir_meta/{{ item['id'] }}" class="ghost-link" onclick="return confirm('Tem certeza que deseja excluir esta meta semanal?')">
+                                        Excluir
+                                    </a>
+                                </div>
                             </article>
                             {% endfor %}
                         {% else %}
@@ -332,7 +597,7 @@
             <section class="painel">
                 <div class="painel-header">
                     <h2>Flashcards</h2>
-                    <p>Cards de revisão para memorizar melhor.</p>
+                    <p>Cards com revisão espaçada automática.</p>
                 </div>
 
                 <form action="/add_flashcard" method="POST" class="form-modern">
@@ -351,16 +616,44 @@
                 <div class="flashcards-grid">
                     {% if flashcards %}
                         {% for item in flashcards %}
-                        <article class="flashcard-card">
+                        <article class="flashcard-card {% if item['proxima_revisao'] and item['proxima_revisao'] <= '9999-12-31' %}{% endif %}">
                             <div class="flashcard-inner">
                                 <div class="flashcard-front">
                                     <span class="flashcard-label">{{ item["materia"] if item["materia"] else "Sem matéria" }}</span>
                                     <h3>{{ item["frente"] }}</h3>
                                     <span class="badge">{{ item["status"] }}</span>
                                 </div>
+
                                 <div class="flashcard-back">
                                     <p>{{ item["verso"] }}</p>
                                 </div>
+                            </div>
+
+                            <div class="flash-meta">
+                                <span>Próxima revisão: {{ item["proxima_revisao"] if item["proxima_revisao"] else "Hoje" }}</span>
+                                <span>Intervalo: {{ item["intervalo"] if item["intervalo"] else 1 }} dia(s)</span>
+                            </div>
+
+                            <details class="editar-box">
+                                <summary>Editar</summary>
+                                <form action="/editar_flashcard/{{ item['id'] }}" method="POST" class="form-modern">
+                                    <input name="frente" value="{{ item['frente'] }}" required>
+
+                                    <select name="materia">
+                                        {% for materia in materias %}
+                                        <option value="{{ materia }}" {% if item["materia"] == materia %}selected{% endif %}>{{ materia }}</option>
+                                        {% endfor %}
+                                    </select>
+
+                                    <textarea name="verso" required>{{ item["verso"] }}</textarea>
+                                    <button type="submit">Salvar edição</button>
+                                </form>
+                            </details>
+
+                            <div class="acoes">
+                                <a href="/revisar_flashcard/{{ item['id'] }}/acertei" class="ghost-link">Acertei</a>
+                                <a href="/revisar_flashcard/{{ item['id'] }}/errei" class="ghost-link">Errei</a>
+                                <a href="/excluir_flashcard/{{ item['id'] }}" class="ghost-link" onclick="return confirm('Tem certeza que deseja excluir este flashcard?')">Excluir</a>
                             </div>
                         </article>
                         {% endfor %}
@@ -397,10 +690,9 @@
             }
         })();
 
-        const canvas = document.getElementById("graficoStatus");
-        if (canvas) {
-            const ctx = canvas.getContext("2d");
-            new Chart(ctx, {
+        const canvasStatus = document.getElementById("graficoStatus");
+        if (canvasStatus) {
+            new Chart(canvasStatus, {
                 type: "bar",
                 data: {
                     labels: ["Tarefas", "Conteúdos", "Questões"],
@@ -423,9 +715,39 @@
                         }
                     ]
                 },
-                options: {
-                    responsive: true
-                }
+                options: { responsive: true }
+            });
+        }
+
+        const canvasSemana = document.getElementById("graficoSemana");
+        if (canvasSemana) {
+            new Chart(canvasSemana, {
+                type: "line",
+                data: {
+                    labels: {{ labels_semana|tojson }},
+                    datasets: [{
+                        label: "Itens criados",
+                        data: {{ dados_semana|tojson }},
+                        tension: 0.3
+                    }]
+                },
+                options: { responsive: true }
+            });
+        }
+
+        const canvasMes = document.getElementById("graficoMes");
+        if (canvasMes) {
+            new Chart(canvasMes, {
+                type: "line",
+                data: {
+                    labels: {{ labels_mes|tojson }},
+                    datasets: [{
+                        label: "Itens criados",
+                        data: {{ dados_mes|tojson }},
+                        tension: 0.3
+                    }]
+                },
+                options: { responsive: true }
             });
         }
     </script>
