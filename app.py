@@ -1,3 +1,4 @@
+from werkzeug.security import generate_password_hash, check_password_hash
 import os
 import psycopg2
 import psycopg2.extras
@@ -299,17 +300,14 @@ def login():
     if request.method == "POST":
         email = request.form.get("email", "").strip()
         senha = request.form.get("senha", "").strip()
+        if usuario and check_password_hash(usuario.get("senha"), senha):
 
-        conn = conectar()
+            conn = conectar()
         cur = conn.cursor()
-        cur.execute("SELECT * FROM usuarios WHERE email = ? ORDER BY id DESC LIMIT 1", (email,))
+        cur.execute("SELECT * FROM usuarios WHERE email = %s ORDER BY id DESC LIMIT 1", (email,))
         usuario = cur.fetchone()
         conn.close()
 
-        if usuario and usuario.get("senha") == senha:
-            session["usuario_id"] = usuario["id"]
-            session["nome"] = usuario["nome"]
-            return redirect(url_for("dashboard"))
 
         erro = "E-mail ou senha inválidos."
 
@@ -321,6 +319,7 @@ def cadastro():
     nome = request.form.get("nome", "").strip()
     email = request.form.get("email", "").strip()
     senha = request.form.get("senha", "").strip()
+    senha_hash = generate_password_hash(senha)
     perfil_estudo = request.form.get("perfil_estudo", "Personalizado").strip()
 
     if not nome or not email or not senha:
@@ -337,8 +336,8 @@ def cadastro():
         return render_template("login.html", erro="Esse e-mail já está cadastrado.")
 
     cur.execute(
-        "INSERT INTO usuarios (nome, email, senha, perfil_estudo) VALUES (?, ?, ?, ?)",
-        (nome, email, senha, perfil_estudo)
+    "INSERT INTO usuarios (nome, email, senha_hash, perfil_estudo) VALUES (?, ?, ?, ?)",
+    (nome, email, senha_hash, perfil_estudo)
     )
     conn.commit()
 
