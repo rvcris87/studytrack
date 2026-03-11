@@ -1,12 +1,13 @@
-from flask import Flask, render_template, request, redirect, session, url_for
-import sqlite3
 import os
+import psycopg2
+import psycopg2.extras
+from flask import Flask, render_template, request, redirect, session, url_for
 from datetime import datetime, timedelta, date
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "studytrack_secret_key")
 
-DATABASE = "database/studytrack.db"
+DATABASE_URL = os.environ.get("DATABASE_URL")
 
 MATERIAS_PADRAO = [
     "Matemática", "Física", "Química", "Biologia", "Português", "Redação",
@@ -15,22 +16,60 @@ MATERIAS_PADRAO = [
 ]
 
 
+class CursorCompat:
+    def __init__(self, cursor):
+        self.cursor = cursor
+
+    def execute(self, query, params=None):
+        query = query.replace("?", "%s")
+        self.cursor.execute(query, params or ())
+        return self
+
+    def fetchone(self):
+        return self.cursor.fetchone()
+
+    def fetchall(self):
+        return self.cursor.fetchall()
+
+    def __getattr__(self, item):
+        return getattr(self.cursor, item)
+
+
+class ConnectionCompat:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def cursor(self):
+        return CursorCompat(
+            self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        )
+
+    def commit(self):
+        self.conn.commit()
+
+    def close(self):
+        self.conn.close()
+
+    def rollback(self):
+        self.conn.rollback()
+
+    def __getattr__(self, item):
+        return getattr(self.conn, item)
+
+
 def conectar():
-    conn = sqlite3.connect(DATABASE, timeout=20)
-    conn.row_factory = sqlite3.Row
-    return conn
+    if not DATABASE_URL:
+        raise ValueError("DATABASE_URL não foi definida.")
+    conn = psycopg2.connect(DATABASE_URL, sslmode="require")
+    return ConnectionCompat(conn)
 
 
-def coluna_existe(cur, tabela, coluna):
-    cur.execute(f"PRAGMA table_info({tabela})")
-    colunas = cur.fetchall()
-    nomes = [c["name"] if isinstance(c, sqlite3.Row) else c[1] for c in colunas]
-    return coluna in nomes
+def criar_tabelas():
+    # As tabelas já foram criadas no Supabase.
+    pass
 
 
-def garantir_coluna(cur, tabela, coluna, definicao):
-    if not coluna_existe(cur, tabela, coluna):
-        cur.execute(f"ALTER TABLE {tabela} ADD COLUMN {coluna} {definicao}")
+criar_tabelas()
 
 
 def agora_str():
@@ -39,98 +78,6 @@ def agora_str():
 
 def hoje_str():
     return date.today().strftime("%Y-%m-%d")
-
-
-def criar_tabelas():
-    os.makedirs("database", exist_ok=True)
-
-    conn = conectar()
-    cur = conn.cursor()
-
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS usuarios (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        nome TEXT NOT NULL,
-        email TEXT NOT NULL UNIQUE,
-        senha TEXT NOT NULL,
-        perfil_estudo TEXT DEFAULT 'Personalizado'
-    )
-    """)
-
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS tarefas (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        usuario_id INTEGER NOT NULL,
-        titulo TEXT NOT NULL,
-        materia TEXT,
-        prazo TEXT,
-        prioridade TEXT DEFAULT 'média',
-        status TEXT DEFAULT 'pendente',
-        created_at TEXT
-    )
-    """)
-
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS conteudos (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        usuario_id INTEGER NOT NULL,
-        titulo TEXT NOT NULL,
-        materia TEXT,
-        descricao TEXT,
-        status TEXT DEFAULT 'pendente',
-        created_at TEXT
-    )
-    """)
-
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS questoes (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        usuario_id INTEGER NOT NULL,
-        pergunta TEXT NOT NULL,
-        materia TEXT,
-        tema TEXT,
-        nivel TEXT DEFAULT 'médio',
-        resposta TEXT,
-        status TEXT DEFAULT 'pendente',
-        created_at TEXT
-    )
-    """)
-
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS metas (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        usuario_id INTEGER NOT NULL,
-        titulo TEXT NOT NULL,
-        materia TEXT,
-        tipo TEXT NOT NULL,
-        status TEXT DEFAULT 'pendente',
-        created_at TEXT
-    )
-    """)
-
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS flashcards (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        usuario_id INTEGER NOT NULL,
-        frente TEXT NOT NULL,
-        verso TEXT NOT NULL,
-        materia TEXT,
-        status TEXT DEFAULT 'novo',
-        created_at TEXT
-    )
-    """)
-
-    garantir_coluna(cur, "flashcards", "proxima_revisao", "TEXT")
-    garantir_coluna(cur, "flashcards", "intervalo", "INTEGER DEFAULT 1")
-    garantir_coluna(cur, "flashcards", "facilidade", "REAL DEFAULT 2.5")
-    garantir_coluna(cur, "flashcards", "revisoes", "INTEGER DEFAULT 0")
-    garantir_coluna(cur, "flashcards", "ultima_revisao", "TEXT")
-
-    conn.commit()
-    conn.close()
-
-
-criar_tabelas()
 
 
 def usuario_logado():
@@ -151,7 +98,7 @@ def perfil_descricao(perfil):
 def texto_item(item, campos):
     partes = []
     for campo in campos:
-        valor = item[campo] if campo in item.keys() else ""
+        valor = item.get(campo, "")
         partes.append(str(valor or ""))
     return " ".join(partes).lower()
 
@@ -169,15 +116,15 @@ def filtrar_lista(lista, busca="", materia="", status="", prioridade="", campos=
             continue
 
         if materia and materia != "todas":
-            if ((item["materia"] or "").lower()) != materia:
+            if ((item.get("materia") or "").lower()) != materia:
                 continue
 
         if status and status != "todos":
-            if ((item["status"] or "").lower()) != status:
+            if ((item.get("status") or "").lower()) != status:
                 continue
 
         if usa_prioridade and prioridade and prioridade != "todas":
-            if ((item["prioridade"] or "").lower()) != prioridade:
+            if ((item.get("prioridade") or "").lower()) != prioridade:
                 continue
 
         resultado.append(item)
@@ -189,7 +136,7 @@ def contar_por_materia(grupos):
     dados = {}
     for grupo in grupos:
         for item in grupo:
-            materia = item["materia"] if item["materia"] else "Sem matéria"
+            materia = item.get("materia") or "Sem matéria"
             dados[materia] = dados.get(materia, 0) + 1
     return dados
 
@@ -201,9 +148,14 @@ def contar_por_dia(linhas, dias=7):
     mapa = {}
 
     for item in linhas:
-        created_at = item["created_at"] if "created_at" in item.keys() else None
+        created_at = item.get("created_at")
         if created_at:
-            data = created_at.split(" ")[0]
+            if isinstance(created_at, datetime):
+                data = created_at.date().strftime("%Y-%m-%d")
+            elif isinstance(created_at, date):
+                data = created_at.strftime("%Y-%m-%d")
+            else:
+                data = str(created_at).split(" ")[0]
             mapa[data] = mapa.get(data, 0) + 1
 
     for i in range(dias - 1, -1, -1):
@@ -222,7 +174,14 @@ def montar_calendario_semana(tarefas):
     for i in range(7):
         dia = hoje + timedelta(days=i)
         dia_str = dia.strftime("%Y-%m-%d")
-        itens = [t for t in tarefas if (t["prazo"] or "") == dia_str]
+        itens = []
+        for t in tarefas:
+            prazo = t.get("prazo")
+            if prazo:
+                prazo_str = str(prazo).split(" ")[0]
+                if prazo_str == dia_str:
+                    itens.append(t)
+
         semana.append({
             "rotulo": dia.strftime("%d/%m"),
             "nome": dia.strftime("%a"),
@@ -238,37 +197,41 @@ def peso_prioridade(valor):
 
 
 def montar_sequencia_estudos(tarefas, conteudos, questoes):
-    pendentes_tarefas = [t for t in tarefas if t["status"] != "concluido"]
-    pendentes_conteudos = [c for c in conteudos if c["status"] != "aprendido"]
-    pendentes_questoes = [q for q in questoes if q["status"] != "resolvido"]
+    pendentes_tarefas = [t for t in tarefas if t.get("status") != "concluido"]
+    pendentes_conteudos = [c for c in conteudos if c.get("status") != "aprendido"]
+    pendentes_questoes = [q for q in questoes if q.get("status") != "resolvido"]
 
-    pendentes_tarefas.sort(key=lambda x: (peso_prioridade(x["prioridade"]), x["prazo"] or "9999-12-31"))
-    pendentes_questoes.sort(key=lambda x: (0 if x["nivel"] == "difícil" else 1 if x["nivel"] == "médio" else 2))
+    pendentes_tarefas.sort(
+        key=lambda x: (peso_prioridade(x.get("prioridade")), str(x.get("prazo") or "9999-12-31"))
+    )
+    pendentes_questoes.sort(
+        key=lambda x: (0 if x.get("nivel") == "difícil" else 1 if x.get("nivel") == "médio" else 2)
+    )
 
     sequencia = []
 
     for t in pendentes_tarefas[:2]:
         sequencia.append({
             "tipo": "Tarefa",
-            "titulo": t["titulo"],
-            "materia": t["materia"] or "Sem matéria",
-            "extra": f"Prioridade {t['prioridade']}"
+            "titulo": t.get("titulo"),
+            "materia": t.get("materia") or "Sem matéria",
+            "extra": f"Prioridade {t.get('prioridade')}"
         })
 
     for c in pendentes_conteudos[:2]:
         sequencia.append({
             "tipo": "Conteúdo",
-            "titulo": c["titulo"],
-            "materia": c["materia"] or "Sem matéria",
+            "titulo": c.get("titulo"),
+            "materia": c.get("materia") or "Sem matéria",
             "extra": "Revisar resumo"
         })
 
     for q in pendentes_questoes[:2]:
         sequencia.append({
             "tipo": "Questão",
-            "titulo": q["pergunta"],
-            "materia": q["materia"] or "Sem matéria",
-            "extra": q["nivel"] or "médio"
+            "titulo": q.get("pergunta"),
+            "materia": q.get("materia") or "Sem matéria",
+            "extra": q.get("nivel") or "médio"
         })
 
     return sequencia[:6]
@@ -277,20 +240,24 @@ def montar_sequencia_estudos(tarefas, conteudos, questoes):
 def data_valida_ou_hoje(valor):
     try:
         if valor:
-            return datetime.strptime(valor, "%Y-%m-%d").date()
+            if isinstance(valor, datetime):
+                return valor.date()
+            if isinstance(valor, date):
+                return valor
+            return datetime.strptime(str(valor), "%Y-%m-%d").date()
     except Exception:
         pass
     return date.today()
 
 
 def flashcard_em_revisao(item):
-    return data_valida_ou_hoje(item["proxima_revisao"] if "proxima_revisao" in item.keys() else None) <= date.today()
+    return data_valida_ou_hoje(item.get("proxima_revisao")) <= date.today()
 
 
 def revisar_flashcard_db(cur, item, acertou):
-    revisoes = int(item["revisoes"] or 0)
-    intervalo = int(item["intervalo"] or 1)
-    facilidade = float(item["facilidade"] or 2.5)
+    revisoes = int(item.get("revisoes") or 0)
+    intervalo = int(item.get("intervalo") or 1)
+    facilidade = float(item.get("facilidade") or 2.5)
 
     if acertou:
         revisoes += 1
@@ -335,11 +302,11 @@ def login():
 
         conn = conectar()
         cur = conn.cursor()
-        cur.execute("SELECT * FROM usuarios WHERE email = ?", (email,))
+        cur.execute("SELECT * FROM usuarios WHERE email = ? ORDER BY id DESC LIMIT 1", (email,))
         usuario = cur.fetchone()
         conn.close()
 
-        if usuario and usuario["senha"] == senha:
+        if usuario and usuario.get("senha") == senha:
             session["usuario_id"] = usuario["id"]
             session["nome"] = usuario["nome"]
             return redirect(url_for("dashboard"))
@@ -362,19 +329,21 @@ def cadastro():
     conn = conectar()
     cur = conn.cursor()
 
-    try:
-        cur.execute(
-            "INSERT INTO usuarios (nome, email, senha, perfil_estudo) VALUES (?, ?, ?, ?)",
-            (nome, email, senha, perfil_estudo)
-        )
-        conn.commit()
-    except sqlite3.IntegrityError:
+    cur.execute("SELECT * FROM usuarios WHERE email = ? ORDER BY id DESC LIMIT 1", (email,))
+    existente = cur.fetchone()
+
+    if existente:
         conn.close()
         return render_template("login.html", erro="Esse e-mail já está cadastrado.")
 
-    cur.execute("SELECT * FROM usuarios WHERE email = ?", (email,))
-    usuario = cur.fetchone()
+    cur.execute(
+        "INSERT INTO usuarios (nome, email, senha, perfil_estudo) VALUES (?, ?, ?, ?)",
+        (nome, email, senha, perfil_estudo)
+    )
+    conn.commit()
 
+    cur.execute("SELECT * FROM usuarios WHERE email = ? ORDER BY id DESC LIMIT 1", (email,))
+    usuario = cur.fetchone()
     conn.close()
 
     if not usuario:
@@ -399,7 +368,6 @@ def dashboard():
         return redirect(url_for("login"))
 
     usuario_id = session["usuario_id"]
-
     secao = request.args.get("secao", "dashboard")
     busca = request.args.get("busca", "").strip().lower()
     materia_filtro = request.args.get("materia", "todas")
@@ -491,10 +459,10 @@ def dashboard():
     )
 
     progresso = {
-        "tarefas": len([t for t in tarefas if t["status"] == "concluido"]),
-        "conteudos": len([c for c in conteudos if c["status"] == "aprendido"]),
-        "questoes": len([q for q in questoes if q["status"] == "resolvido"]),
-        "flashcards": len([f for f in flashcards if f["status"] == "aprendido"]),
+        "tarefas": len([t for t in tarefas if t.get("status") == "concluido"]),
+        "conteudos": len([c for c in conteudos if c.get("status") == "aprendido"]),
+        "questoes": len([q for q in questoes if q.get("status") == "resolvido"]),
+        "flashcards": len([f for f in flashcards if f.get("status") == "aprendido"]),
     }
 
     resumo_status = {
@@ -506,7 +474,9 @@ def dashboard():
         "questoes_pendentes": len(questoes) - progresso["questoes"],
     }
 
-    estatisticas_materia = contar_por_materia([tarefas, conteudos, questoes, metas_diarias, metas_semanais, flashcards])
+    estatisticas_materia = contar_por_materia(
+        [tarefas, conteudos, questoes, metas_diarias, metas_semanais, flashcards]
+    )
 
     linhas_atividade = list(tarefas) + list(conteudos) + list(questoes) + list(metas_diarias) + list(metas_semanais) + list(flashcards)
     labels_semana, dados_semana = contar_por_dia(linhas_atividade, 7)
@@ -517,7 +487,7 @@ def dashboard():
 
     revisoes_hoje = [f for f in flashcards if flashcard_em_revisao(f)]
     metas_semanais_total = len(metas_semanais)
-    metas_semanais_concluidas = len([m for m in metas_semanais if m["status"] == "concluido"])
+    metas_semanais_concluidas = len([m for m in metas_semanais if m.get("status") == "concluido"])
     percentual_metas_semanais = int((metas_semanais_concluidas / metas_semanais_total) * 100) if metas_semanais_total else 0
 
     materias_disponiveis = sorted(set(MATERIAS_PADRAO + [m for m in estatisticas_materia.keys() if m != "Sem matéria"]))
@@ -559,8 +529,6 @@ def dashboard():
         percentual_metas_semanais=percentual_metas_semanais
     )
 
-
-# ---------------- TAREFAS ----------------
 
 @app.route("/add_tarefa", methods=["POST"])
 def add_tarefa():
@@ -620,7 +588,7 @@ def toggle_tarefa(item_id):
     item = cur.fetchone()
 
     if item:
-        novo_status = "pendente" if item["status"] == "concluido" else "concluido"
+        novo_status = "pendente" if item.get("status") == "concluido" else "concluido"
         cur.execute("UPDATE tarefas SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
 
@@ -640,8 +608,6 @@ def excluir_tarefa(item_id):
     conn.close()
     return redirect("/app?secao=tarefas")
 
-
-# ---------------- CONTEÚDOS ----------------
 
 @app.route("/add_conteudo", methods=["POST"])
 def add_conteudo():
@@ -699,7 +665,7 @@ def toggle_conteudo(item_id):
     item = cur.fetchone()
 
     if item:
-        novo_status = "pendente" if item["status"] == "aprendido" else "aprendido"
+        novo_status = "pendente" if item.get("status") == "aprendido" else "aprendido"
         cur.execute("UPDATE conteudos SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
 
@@ -719,8 +685,6 @@ def excluir_conteudo(item_id):
     conn.close()
     return redirect("/app?secao=conteudos")
 
-
-# ---------------- QUESTÕES ----------------
 
 @app.route("/add_questao", methods=["POST"])
 def add_questao():
@@ -782,7 +746,7 @@ def toggle_questao(item_id):
     item = cur.fetchone()
 
     if item:
-        novo_status = "pendente" if item["status"] == "resolvido" else "resolvido"
+        novo_status = "pendente" if item.get("status") == "resolvido" else "resolvido"
         cur.execute("UPDATE questoes SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
 
@@ -802,8 +766,6 @@ def excluir_questao(item_id):
     conn.close()
     return redirect("/app?secao=questoes")
 
-
-# ---------------- METAS ----------------
 
 @app.route("/add_meta_diaria", methods=["POST"])
 def add_meta_diaria():
@@ -880,7 +842,7 @@ def toggle_meta(item_id):
     item = cur.fetchone()
 
     if item:
-        novo_status = "pendente" if item["status"] == "concluido" else "concluido"
+        novo_status = "pendente" if item.get("status") == "concluido" else "concluido"
         cur.execute("UPDATE metas SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
 
@@ -900,8 +862,6 @@ def excluir_meta(item_id):
     conn.close()
     return redirect("/app?secao=metas")
 
-
-# ---------------- FLASHCARDS ----------------
 
 @app.route("/add_flashcard", methods=["POST"])
 def add_flashcard():
@@ -981,7 +941,7 @@ def toggle_flashcard(item_id):
     item = cur.fetchone()
 
     if item:
-        novo_status = "novo" if item["status"] == "aprendido" else "aprendido"
+        novo_status = "novo" if item.get("status") == "aprendido" else "aprendido"
         cur.execute("UPDATE flashcards SET status = ? WHERE id = ? AND usuario_id = ?", (novo_status, item_id, session["usuario_id"]))
         conn.commit()
 
