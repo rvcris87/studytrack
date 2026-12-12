@@ -293,6 +293,20 @@ def home():
     return render_template("landing.html")
 
 
+@app.route("/health")
+def health():
+    # Usada pelo monitor: so responde 200 se o banco responder.
+    try:
+        conn = conectar()
+        cur = conn.cursor()
+        cur.execute("SELECT 1 AS ok")
+        cur.fetchone()
+        conn.close()
+        return {"status": "ok"}, 200
+    except Exception:
+        return {"status": "erro_banco"}, 503
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     erro = None
@@ -300,14 +314,17 @@ def login():
     if request.method == "POST":
         email = request.form.get("email", "").strip()
         senha = request.form.get("senha", "").strip()
-        if usuario and check_password_hash(usuario.get("senha"), senha):
 
-            conn = conectar()
+        conn = conectar()
         cur = conn.cursor()
         cur.execute("SELECT * FROM usuarios WHERE email = %s ORDER BY id DESC LIMIT 1", (email,))
         usuario = cur.fetchone()
         conn.close()
 
+        if usuario and check_password_hash(usuario.get("senha_hash") or "", senha):
+            session["usuario_id"] = usuario["id"]
+            session["nome"] = usuario["nome"]
+            return redirect(url_for("dashboard"))
 
         erro = "E-mail ou senha inválidos."
 
